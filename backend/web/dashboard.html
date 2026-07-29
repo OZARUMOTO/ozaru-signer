@@ -3,248 +3,870 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>OZARU SIGNER — Bitcoin with Passport Prime</title>
+<title>OZARU SIGNER</title>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
 <style>
-  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
-  :root { --bg:#fff; --card:#f5f5f5; --border:#d0d0d0; --text:#1a1a1a; --muted:#666; --dim:#999; }
-  * { margin:0; padding:0; box-sizing:border-box; }
-  body { font-family:'Inter',system-ui,sans-serif; background:var(--bg); color:var(--text); min-height:100vh; line-height:1.6; }
-  header { padding:1.25rem 2rem; border-bottom:2px solid #000; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; }
-  .logo { display:flex; align-items:center; gap:10px; font-size:1.3rem; font-weight:800; letter-spacing:-.02em; text-transform:uppercase; }
-  .logo-icon { width:36px; height:36px; border:2px solid #000; display:flex; align-items:center; justify-content:center; font-size:1rem; }
-  .subtitle { font-size:.72rem; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
-  .hero { padding:2rem 1.5rem 1.5rem; text-align:center; max-width:700px; margin:0 auto; border-bottom:1px solid var(--border); }
-  .hero h1 { font-size:1.8rem; font-weight:800; letter-spacing:-.03em; }
-  .hero p { color:var(--muted); font-size:.85rem; margin-top:.5rem; }
-  .container { max-width:900px; margin:0 auto; padding:0 1.5rem; }
-  .wallet-card { margin:2rem 0; padding:1.5rem; border:2px solid #000; background:var(--card); }
-  .wallet-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:1rem; }
-  .wallet-label { font-size:.75rem; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); }
-  .wallet-status { font-size:.7rem; padding:3px 10px; border:1px solid var(--border); color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
-  .wallet-status.connected { border-color:#000; color:#000; }
-  .wallet-balance { font-size:2.5rem; font-weight:800; letter-spacing:-.03em; line-height:1; margin-bottom:4px; }
-  .wallet-balance-sub { font-size:.78rem; color:var(--muted); margin-bottom:1.25rem; }
-  .wallet-actions { display:flex; flex-wrap:wrap; gap:1px; background:var(--border); border:1px solid var(--border); margin-bottom:1rem; }
-  .wallet-btn { flex:1; min-width:100px; padding:.7rem 1rem; background:var(--card); border:none; font-family:inherit; font-size:.7rem; font-weight:600; text-transform:uppercase; letter-spacing:.04em; cursor:pointer; transition:background .12s ease; color:var(--text); }
-  .wallet-btn:hover { background:#e8e8e8; }
-  .wallet-btn:disabled { opacity:.3; cursor:default; background:var(--card); }
-  .wallet-address { font-size:.7rem; color:var(--muted); font-family:monospace; word-break:break-all; padding:.5rem; border:1px solid var(--border); background:#fff; margin-bottom:.5rem; }
-  .wallet-meta { font-size:.68rem; color:var(--dim); display:flex; gap:1rem; flex-wrap:wrap; }
-  .passport-badge { display:inline-flex; align-items:center; gap:6px; font-size:.68rem; padding:3px 10px; border:1px solid #000; color:#000; }
-  .notification-bar { border:1px solid #000; padding:.6rem .8rem; margin-bottom:.75rem; background:#fffdf0; font-size:.72rem; display:none; align-items:center; gap:8px; }
-  .notification-bar.show { display:flex; }
-  .notification-bar .dot { width:8px; height:8px; border-radius:50%; background:#000; flex-shrink:0; animation:pulse 1.5s infinite; }
-  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
-  .modal-overlay { position:fixed; inset:0; background:rgba(0,0,0,.3); display:none; align-items:center; justify-content:center; z-index:100; }
-  .modal-overlay.show { display:flex; }
-  .modal { background:#fff; border:2px solid #000; padding:1.5rem; width:90%; max-width:440px; max-height:90vh; overflow-y:auto; }
-  .modal h3 { font-size:.9rem; font-weight:700; text-transform:uppercase; letter-spacing:.04em; margin-bottom:1rem; }
-  .modal p { font-size:.78rem; color:var(--muted); margin-bottom:1rem; line-height:1.5; }
-  .modal label { display:block; font-size:.68rem; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin-bottom:4px; }
-  .modal input, .modal textarea { width:100%; padding:.6rem .8rem; border:1px solid #000; font-family:inherit; font-size:.8rem; margin-bottom:.75rem; background:#fff; border-radius:0; }
-  .modal textarea { min-height:60px; resize:vertical; font-size:.72rem; }
-  .modal .info-box { font-size:.68rem; color:var(--muted); background:var(--card); padding:.5rem; border:1px solid var(--border); margin-bottom:.75rem; line-height:1.5; }
-  .modal-actions { display:flex; gap:1px; background:var(--border); border:1px solid var(--border); }
-  .modal-actions button { flex:1; padding:.6rem; border:none; font-family:inherit; font-size:.75rem; font-weight:600; text-transform:uppercase; letter-spacing:.04em; cursor:pointer; background:var(--card); transition:background .12s ease; }
-  .modal-actions .btn-primary { background:#000; color:#fff; }
-  .modal-actions .btn-primary:hover { background:#333; }
-  .modal-actions .btn-danger { background:#000; color:#fff; }
-  .modal-actions .btn-danger:hover { background:#333; }
-  .modal-result { margin-top:.75rem; padding:.6rem; border:1px solid var(--border); font-size:.72rem; color:var(--muted); word-break:break-all; background:#fff; }
-  .modal-result.success { border-color:#000; color:#000; }
-  .section-header { margin:2.5rem 0 1rem; }
-  .section-header h2 { font-size:.95rem; font-weight:700; text-transform:uppercase; letter-spacing:.05em; }
-  .provider-grid { display:grid; grid-template-columns:1fr; gap:1px; background:var(--border); border:1px solid var(--border); margin-bottom:3rem; }
-  .provider-card { background:var(--card); padding:1.1rem 1.25rem; transition:background .12s ease; cursor:pointer; text-decoration:none; color:inherit; display:flex; align-items:center; justify-content:space-between; gap:1rem; }
-  .provider-card:hover { background:#e8e8e8; }
-  .card-left { display:flex; align-items:center; gap:14px; flex:1; min-width:0; }
-  .card-icon { width:36px; height:36px; border:1px solid #000; display:flex; align-items:center; justify-content:center; font-size:1rem; flex-shrink:0; }
-  .card-info { flex:1; min-width:0; }
-  .card-name { font-size:.88rem; font-weight:700; }
-  .card-desc { font-size:.72rem; color:var(--muted); margin-top:2px; line-height:1.4; }
-  .card-tag { font-size:.55rem; padding:2px 8px; border:1px solid #999; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; flex-shrink:0; }
-  .card-arrow { font-size:.9rem; color:var(--dim); transition:transform .12s ease; flex-shrink:0; }
-  .provider-card:hover .card-arrow { transform:translateX(3px); }
-  .signing-panel { border:1px solid #000; padding:1rem; background:#fff; margin-bottom:1rem; display:none; }
-  .signing-panel.show { display:block; }
-  .signing-panel h4 { font-size:.75rem; font-weight:700; text-transform:uppercase; letter-spacing:.05em; margin-bottom:.5rem; }
-  .signing-panel .detail { font-size:.72rem; color:var(--muted); margin-bottom:3px; }
-  .signing-panel .detail strong { color:var(--text); }
-  .signing-panel code { font-size:.65rem; background:var(--card); padding:2px 6px; word-break:break-all; display:block; margin:.5rem 0; max-height:80px; overflow:auto; }
-  .history-list { border:1px solid var(--border); }
-  .history-item { padding:.6rem .8rem; border-bottom:1px solid var(--border); font-size:.72rem; display:flex; justify-content:space-between; align-items:center; }
-  .history-item:last-child { border-bottom:none; }
-  .history-item .h-action { font-weight:600; }
-  .history-item .h-amount { color:var(--text); }
-  .history-item .h-status { font-size:.62rem; text-transform:uppercase; letter-spacing:.05em; }
-  .history-item .h-status.done { color:#000; }
-  .history-item .h-status.pending { color:var(--muted); }
-  footer { text-align:center; padding:2rem; color:var(--dim); font-size:.68rem; border-top:1px solid var(--border); text-transform:uppercase; letter-spacing:.06em; }
-  @media (max-width:500px) { header{flex-direction:column;gap:8px} .hero h1{font-size:1.3rem} .wallet-balance{font-size:1.8rem} .wallet-btn{min-width:70px;font-size:.62rem} }
-  .toast { position:fixed; bottom:20px; right:20px; padding:.8rem 1.2rem; background:#000; color:#fff; font-size:.78rem; z-index:200; max-width:340px; display:none; animation:fadeIn .2s ease; }
-  .toast.show { display:block; }
-  @keyframes fadeIn { from{opacity:0;transform:translateY(10px)} to{opacity:1;transform:translateY(0)} }
+  @font-face {
+    font-family: 'Arcade';
+    src: local('Press Start 2P');
+  }
+
+  :root {
+    --bg: #000;
+    --card: #0a0a0a;
+    --border: #fff;
+    --text: #fff;
+    --muted: #666;
+    --dim: #444;
+    --glow: #fff;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'Press Start 2P', monospace;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    line-height: 1.6;
+    font-size: 10px;
+    image-rendering: pixelated;
+  }
+
+  /* CRT scan line overlay */
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(255,255,255,0.015) 2px,
+      rgba(255,255,255,0.015) 4px
+    );
+    pointer-events: none;
+    z-index: 9999;
+  }
+
+  header {
+    padding: 1rem 1.5rem;
+    border-bottom: 3px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 14px;
+    font-weight: 400;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+
+  .logo-icon {
+    width: 36px;
+    height: 36px;
+    border: 3px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+  }
+
+  .subtitle {
+    font-size: 7px;
+    color: var(--muted);
+    letter-spacing: 3px;
+    text-transform: uppercase;
+  }
+
+  .hero {
+    padding: 1.5rem 1rem 1rem;
+    text-align: center;
+    max-width: 640px;
+    margin: 0 auto;
+    border-bottom: 2px solid #333;
+  }
+
+  .hero h1 {
+    font-size: 16px;
+    letter-spacing: 2px;
+    line-height: 1.4;
+    text-transform: uppercase;
+  }
+
+  .hero p {
+    color: var(--muted);
+    font-size: 7px;
+    margin-top: .75rem;
+    line-height: 1.8;
+    letter-spacing: 1px;
+  }
+
+  .container {
+    max-width: 700px;
+    margin: 0 auto;
+    padding: 0 1rem;
+  }
+
+  /* ── Wallet Card ── */
+
+  .wallet-card {
+    margin: 1.5rem 0;
+    padding: 1.25rem;
+    border: 3px double var(--border);
+    background: var(--card);
+    position: relative;
+  }
+
+  .wallet-card::before {
+    content: '█ OZARU SIGNER █';
+    position: absolute;
+    top: -9px;
+    left: 12px;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 7px;
+    padding: 0 8px;
+    letter-spacing: 2px;
+  }
+
+  .wallet-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: .75rem;
+  }
+
+  .wallet-label {
+    font-size: 7px;
+    letter-spacing: 3px;
+    color: var(--muted);
+    text-transform: uppercase;
+  }
+
+  .wallet-status {
+    font-size: 6px;
+    padding: 3px 10px;
+    border: 2px solid #333;
+    color: var(--muted);
+    letter-spacing: 2px;
+  }
+
+  .wallet-status.connected {
+    border-color: var(--border);
+    color: var(--text);
+  }
+
+  .wallet-balance {
+    font-family: 'VT323', 'Press Start 2P', monospace;
+    font-size: 28px;
+    font-weight: 400;
+    letter-spacing: 2px;
+    line-height: 1;
+    margin-bottom: 4px;
+    color: var(--text);
+  }
+
+  .wallet-balance-sub {
+    font-size: 7px;
+    color: var(--muted);
+    margin-bottom: 1rem;
+    letter-spacing: 1px;
+  }
+
+  .wallet-address {
+    font-size: 6px;
+    color: var(--dim);
+    font-family: 'VT323', monospace;
+    word-break: break-all;
+    padding: .5rem;
+    border: 1px solid #222;
+    background: #050505;
+    margin-bottom: .5rem;
+    letter-spacing: 1px;
+  }
+
+  .wallet-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px;
+    margin-bottom: .75rem;
+  }
+
+  .wallet-btn {
+    flex: 1;
+    min-width: 90px;
+    padding: .6rem .6rem;
+    background: #0a0a0a;
+    border: 2px solid #333;
+    font-family: 'Press Start 2P', monospace;
+    font-size: 7px;
+    letter-spacing: 1px;
+    cursor: pointer;
+    transition: all .1s ease;
+    color: var(--muted);
+    text-transform: uppercase;
+  }
+
+  .wallet-btn:hover {
+    border-color: var(--border);
+    color: var(--text);
+    background: #111;
+  }
+
+  .wallet-btn:disabled {
+    opacity: .2;
+    cursor: default;
+    border-color: #222;
+  }
+
+  .wallet-btn:disabled:hover {
+    border-color: #222;
+    color: var(--muted);
+    background: #0a0a0a;
+  }
+
+  .wallet-btn.active {
+    border-color: var(--border);
+    color: var(--text);
+  }
+
+  /* ── Notification / Signing ── */
+
+  .notification-bar {
+    border: 2px solid #333;
+    padding: .5rem .6rem;
+    margin-bottom: .75rem;
+    font-size: 6px;
+    display: none;
+    align-items: center;
+    gap: 8px;
+    letter-spacing: 1px;
+    background: #080808;
+  }
+
+  .notification-bar.show { display: flex; }
+
+  .notification-bar .dot {
+    width: 8px; height: 8px;
+    background: var(--text);
+    flex-shrink: 0;
+    animation: blink 1s infinite;
+  }
+
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.1} }
+
+  .signing-panel {
+    border: 2px solid #333;
+    padding: .75rem;
+    background: #080808;
+    margin-bottom: .75rem;
+    display: none;
+  }
+
+  .signing-panel.show { display: block; }
+
+  .signing-panel h4 {
+    font-size: 6px;
+    letter-spacing: 2px;
+    margin-bottom: .5rem;
+    text-transform: uppercase;
+  }
+
+  .signing-panel .detail {
+    font-family: 'VT323', monospace;
+    font-size: 12px;
+    color: var(--dim);
+    margin-bottom: 2px;
+  }
+
+  .signing-panel .detail strong { color: var(--text); }
+
+  .signing-panel code {
+    font-family: 'VT323', monospace;
+    font-size: 10px;
+    background: #050505;
+    border: 1px solid #222;
+    padding: 4px 6px;
+    word-break: break-all;
+    display: block;
+    margin: .4rem 0;
+    max-height: 60px;
+    overflow: auto;
+    color: #555;
+  }
+
+  /* ── Modal ── */
+
+  .modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,.85);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 10000;
+  }
+
+  .modal-overlay.show { display: flex; }
+
+  .modal {
+    background: #000;
+    border: 3px double var(--border);
+    padding: 1.25rem;
+    width: 90%;
+    max-width: 400px;
+    max-height: 85vh;
+    overflow-y: auto;
+    position: relative;
+  }
+
+  .modal::before {
+    content: '█ COMMAND █';
+    position: absolute;
+    top: -9px;
+    left: 12px;
+    background: #000;
+    color: var(--text);
+    font-size: 6px;
+    padding: 0 8px;
+    letter-spacing: 2px;
+  }
+
+  .modal h3 {
+    font-size: 9px;
+    letter-spacing: 2px;
+    margin-bottom: .75rem;
+    text-transform: uppercase;
+  }
+
+  .modal p {
+    font-size: 6px;
+    color: var(--muted);
+    margin-bottom: .75rem;
+    line-height: 1.6;
+    letter-spacing: 1px;
+  }
+
+  .modal label {
+    display: block;
+    font-size: 6px;
+    letter-spacing: 2px;
+    color: var(--muted);
+    margin-bottom: 4px;
+    text-transform: uppercase;
+  }
+
+  .modal input, .modal textarea {
+    width: 100%;
+    padding: .5rem .6rem;
+    border: 2px solid #333;
+    font-family: 'VT323', 'Press Start 2P', monospace;
+    font-size: 12px;
+    margin-bottom: .6rem;
+    background: #050505;
+    color: var(--text);
+    border-radius: 0;
+    outline: none;
+  }
+
+  .modal input:focus, .modal textarea:focus {
+    border-color: var(--border);
+  }
+
+  .modal textarea {
+    min-height: 50px;
+    resize: vertical;
+  }
+
+  .modal .info-box {
+    font-size: 6px;
+    color: var(--muted);
+    background: #080808;
+    padding: .5rem;
+    border: 1px solid #222;
+    margin-bottom: .6rem;
+    line-height: 1.6;
+    letter-spacing: 1px;
+  }
+
+  .modal-actions {
+    display: flex;
+    gap: 2px;
+  }
+
+  .modal-actions button {
+    flex: 1;
+    padding: .6rem;
+    border: 2px solid #333;
+    font-family: 'Press Start 2P', monospace;
+    font-size: 6px;
+    letter-spacing: 1px;
+    cursor: pointer;
+    transition: all .1s ease;
+    background: #0a0a0a;
+    color: var(--muted);
+    text-transform: uppercase;
+  }
+
+  .modal-actions button:hover {
+    border-color: var(--border);
+    color: var(--text);
+    background: #111;
+  }
+
+  .modal-actions .btn-primary {
+    border-color: var(--border);
+    color: var(--text);
+  }
+
+  .modal-actions .btn-primary:hover {
+    background: #111;
+  }
+
+  .modal-result {
+    margin-top: .6rem;
+    padding: .5rem;
+    border: 1px solid #222;
+    font-family: 'VT323', monospace;
+    font-size: 12px;
+    color: var(--muted);
+    word-break: break-all;
+    background: #050505;
+  }
+
+  .modal-result.success {
+    border-color: #fff;
+    color: #0f0;
+  }
+
+  /* ── CARD PROVIDERS SECTION ── */
+
+  .section-header {
+    margin: 2rem 0 .75rem;
+    border-bottom: 2px solid #333;
+    padding-bottom: .5rem;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .section-header .deco {
+    font-size: 6px;
+    color: var(--dim);
+  }
+
+  .section-header h2 {
+    font-size: 10px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+
+  .provider-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 2px;
+    margin-bottom: 2rem;
+  }
+
+  .provider-card {
+    background: #0a0a0a;
+    padding: .9rem 1rem;
+    transition: all .1s ease;
+    cursor: pointer;
+    text-decoration: none;
+    color: inherit;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    border: 2px solid #222;
+  }
+
+  .provider-card:hover {
+    border-color: var(--border);
+    background: #111;
+  }
+
+  .card-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .card-icon {
+    width: 36px;
+    height: 36px;
+    border: 2px solid #333;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    flex-shrink: 0;
+    background: #050505;
+  }
+
+  .card-info {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .card-name {
+    font-size: 8px;
+    letter-spacing: 1px;
+    margin-bottom: 3px;
+    text-transform: uppercase;
+  }
+
+  .card-desc {
+    font-size: 6px;
+    color: var(--muted);
+    letter-spacing: 1px;
+    line-height: 1.4;
+  }
+
+  .card-tag {
+    font-size: 5px;
+    padding: 2px 8px;
+    border: 1px solid #444;
+    color: var(--dim);
+    letter-spacing: 2px;
+    flex-shrink: 0;
+    text-transform: uppercase;
+  }
+
+  .card-arrow {
+    font-family: 'VT323', monospace;
+    font-size: 16px;
+    color: var(--dim);
+    transition: transform .1s ease;
+    flex-shrink: 0;
+  }
+
+  .provider-card:hover .card-arrow {
+    transform: translateX(4px);
+    color: var(--text);
+  }
+
+  /* ── Footer ── */
+
+  footer {
+    text-align: center;
+    padding: 1.5rem;
+    color: var(--dim);
+    font-size: 5px;
+    border-top: 2px solid #222;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+  }
+
+  /* ── Toast ── */
+
+  .toast {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    padding: .6rem .8rem;
+    background: #000;
+    border: 2px solid var(--border);
+    color: var(--text);
+    font-family: 'Press Start 2P', monospace;
+    font-size: 6px;
+    z-index: 200;
+    max-width: 300px;
+    display: none;
+    letter-spacing: 1px;
+    animation: fadeIn .15s ease;
+  }
+
+  .toast.show { display: block; }
+
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* ── Scrollbar ── */
+
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: #000; }
+  ::-webkit-scrollbar-thumb { background: #333; }
+
+  /* ── Responsive (Phone) ── */
+
+  @media (max-width:600px) {
+    body { font-size: 8px; }
+
+    /* Header */
+    header {
+      flex-direction: column;
+      gap: 4px;
+      padding: .6rem 1rem;
+    }
+    .logo { font-size: 11px; }
+    .logo-icon { width: 28px; height: 28px; font-size: 11px; }
+    .subtitle { font-size: 5px; letter-spacing: 2px; }
+
+    /* Hero */
+    .hero { padding: 1rem .8rem .8rem; }
+    .hero h1 { font-size: 10px; letter-spacing: 1px; }
+    .hero p { font-size: 5px; }
+
+    /* Containers */
+    .container { padding: 0 .6rem; }
+
+    /* Wallet Card */
+    .wallet-card {
+      margin: 1rem 0;
+      padding: .8rem;
+    }
+    .wallet-card::before { font-size: 5px; top: -7px; left: 8px; padding: 0 6px; }
+    .wallet-balance { font-size: 16px; }
+    .wallet-balance-sub { font-size: 5px; margin-bottom: .6rem; }
+    .wallet-address { font-size: 5px; padding: .3rem .5rem; }
+
+    /* Buttons - 3 per row on phone */
+    .wallet-actions { gap: 1px; }
+    .wallet-btn {
+      min-width: 0;
+      flex: 1 1 30%;
+      padding: .5rem .3rem;
+      font-size: 5px;
+    }
+
+    /* Notification */
+    .notification-bar { font-size: 5px; padding: .4rem .5rem; }
+
+    /* Signing Panel */
+    .signing-panel { padding: .5rem; }
+    .signing-panel h4 { font-size: 5px; }
+    .signing-panel .detail { font-size: 9px; }
+    .signing-panel code { font-size: 8px; }
+
+    /* Modal */
+    .modal {
+      width: 94%;
+      padding: .8rem;
+      max-height: 90vh;
+    }
+    .modal::before { font-size: 5px; top: -7px; left: 8px; padding: 0 6px; }
+    .modal h3 { font-size: 7px; }
+    .modal p { font-size: 5px; }
+    .modal label { font-size: 5px; }
+    .modal input, .modal textarea { font-size: 10px; padding: .4rem .5rem; }
+    .modal .info-box { font-size: 5px; padding: .4rem; }
+    .modal-actions button { font-size: 5px; padding: .5rem; }
+    .modal-result { font-size: 10px; }
+
+    /* Provider Section */
+    .section-header { margin: 1.5rem 0 .5rem; }
+    .section-header h2 { font-size: 8px; }
+    .section-header .deco { font-size: 5px; }
+
+    /* Provider Cards */
+    .provider-card { padding: .6rem .7rem; gap: .6rem; }
+    .card-left { gap: 8px; }
+    .card-icon { width: 28px; height: 28px; font-size: 11px; }
+    .card-name { font-size: 6px; }
+    .card-desc { font-size: 5px; }
+    .card-tag { font-size: 4px; padding: 1px 6px; }
+    .card-arrow { font-size: 12px; }
+
+    /* Footer */
+    footer { padding: 1rem; font-size: 4px; letter-spacing: 2px; }
+
+    /* Toast - full width on phone */
+    .toast {
+      left: 10px;
+      right: 10px;
+      bottom: 10px;
+      max-width: none;
+      font-size: 5px;
+      text-align: center;
+    }
+  }
 </style>
 </head>
 <body>
+
 <div class="toast" id="toast"></div>
+
 <header>
-  <div class="logo"><div class="logo-icon">⚡</div> OZARU SIGNER</div>
-  <span class="subtitle">Passport Prime · Self-Custodial · Arkade L2</span>
+  <div class="logo">
+    <div class="logo-icon">⚡</div>
+    OZARU SIGNER
+  </div>
+  <span class="subtitle">SELF-CUSTODIAL · ARKADE L2</span>
 </header>
+
 <section class="hero">
-  <h1>Keys on Your Passport. Bitcoin on Network.</h1>
-  <p>Your Passport Prime stores the seed in its secure element. The server never sees your keys — it only creates unsigned transactions and relays them to your device for approval. You review and sign every payment on your hardware before it goes through.</p>
+  <h1>YOUR KEYS. YOUR BITCOIN.</h1>
+  <p>YOUR DEVICE SIGNS. THE SERVER NEVER SEES YOUR SEED.<br>EVERY TRANSACTION APPROVED ON YOUR PASSPORT PRIME.</p>
 </section>
+
 <div class="container">
+
+  <!-- ── Wallet ── -->
   <div class="wallet-card">
     <div class="wallet-header">
-      <span class="wallet-label">Arkade Wallet</span>
-      <span class="wallet-status" id="walletStatus">Disconnected</span>
-    </div>
-    <div class="wallet-balance" id="walletBalance">—</div>
-    <div class="wallet-balance-sub" id="walletBalanceSub">Connect your Passport Prime to get started</div>
-    <div class="wallet-address" id="walletAddress">Not connected</div>
-    <div class="wallet-meta">
-      <span id="walletVtxos"></span>
-      <span class="passport-badge" id="passportBadge" style="display:none">🔐 Passport Prime</span>
+      <span class="wallet-label">WALLET</span>
+      <span class="wallet-status" id="walletStatus">DISCONNECTED</span>
     </div>
 
-    <!-- Notification: pending Passport signature -->
+    <div class="wallet-balance" id="walletBalance">—</div>
+    <div class="wallet-balance-sub" id="walletBalanceSub">CONNECT DEVICE TO PROCEED</div>
+    <div class="wallet-address" id="walletAddress">NOT CONNECTED</div>
+
+    <!-- Notification -->
     <div class="notification-bar" id="notificationBar">
       <span class="dot"></span>
-      <span id="notificationText">Pending approval — check your Passport Prime</span>
+      <span id="notificationText">PENDING — CHECK DEVICE</span>
     </div>
 
-    <!-- Signing panel: shows active request details -->
+    <!-- Signing Panel -->
     <div class="signing-panel" id="signingPanel">
-      <h4>🔐 Pending Signature — Review on Passport Prime</h4>
-      <div class="detail"><strong>Action:</strong> <span id="sigAction"></span></div>
-      <div class="detail"><strong>Amount:</strong> <span id="sigAmount"></span> sats</div>
-      <div class="detail"><strong>Destination:</strong> <span id="sigDest"></span></div>
-      <div class="detail"><strong>Description:</strong> <span id="sigDesc"></span></div>
-      <div class="detail"><strong>Fee:</strong> <span id="sigFee"></span> sats</div>
+      <h4>⚠ PENDING SIGNATURE</h4>
+      <div class="detail"><strong>▸ ACT:</strong> <span id="sigAction"></span></div>
+      <div class="detail"><strong>▸ AMT:</strong> <span id="sigAmount"></span> SATS</div>
+      <div class="detail"><strong>▸ TO:</strong> <span id="sigDest"></span></div>
+      <div class="detail"><strong>▸ FEE:</strong> <span id="sigFee"></span> SATS</div>
       <code id="sigPayload"></code>
-      <p style="font-size:.65rem;color:var(--muted)">Check your Passport Prime device. Review the details on the secure display, then approve or reject. The app will pick up the signature automatically.</p>
     </div>
 
     <div class="wallet-actions">
-      <button class="wallet-btn" id="btnConnect" onclick="showConnect()">🔗 Connect Passport</button>
-      <button class="wallet-btn" id="btnSend" onclick="showSend()" disabled>→ Send BTC</button>
-      <button class="wallet-btn" id="btnPay" onclick="showPay()" disabled>⚡ Pay Invoice</button>
-      <button class="wallet-btn" id="btnReceive" onclick="showReceive()" disabled>📥 Receive</button>
-      <button class="wallet-btn" id="btnWithdraw" onclick="showWithdraw()" disabled>🏦 Withdraw</button>
+      <button class="wallet-btn active" id="btnConnect" onclick="showConnect()">▸ CONNECT</button>
+      <button class="wallet-btn" id="btnSend" onclick="showSend()" disabled>SEND</button>
+      <button class="wallet-btn" id="btnPay" onclick="showPay()" disabled>PAY</button>
+      <button class="wallet-btn" id="btnReceive" onclick="showReceive()" disabled>GET</button>
+      <button class="wallet-btn" id="btnWithdraw" onclick="showWithdraw()" disabled>OUT</button>
     </div>
-    <div style="display:flex;gap:1px;background:var(--border);border:1px solid var(--border);border-top:none">
-      <button class="wallet-btn" id="btnRefresh" onclick="refreshWallet()">🔄 Refresh</button>
-      <button class="wallet-btn" id="btnHistory" onclick="showHistory()">📋 History</button>
+    <div style="display:flex;gap:2px">
+      <button class="wallet-btn" id="btnRefresh" onclick="refreshWallet()">↻ REFRESH</button>
+      <button class="wallet-btn" id="btnHistory" onclick="showHistory()">☰ LOG</button>
     </div>
   </div>
 
-  <!-- Passport Connect Modal -->
+  <!-- ── Modals ── -->
+
+  <!-- Connect -->
   <div class="modal-overlay" id="connectModal"><div class="modal">
-    <h3>🔗 Connect Passport Prime</h3>
-    <p>Enter your Passport Prime public key. The seed never leaves the device — only the public key is sent to the server and registered with the Arkade operator.</p>
-    <div class="info-box">📱 <strong>On your Passport:</strong> Open the OZARU Signer app → go to Settings → tap "Export Public Key". Scan the QR or copy the key here.</div>
-    <label>Passport Prime Public Key</label>
-    <input type="text" id="pubkeyInput" placeholder="02... or xpub..." style="font-size:.7rem;font-family:monospace">
-    <label>Arkade Operator URL (optional)</label>
+    <h3>CONNECT DEVICE</h3>
+    <p>ENTER YOUR PASSPORT PRIME PUBLIC KEY. THE SEED NEVER LEAVES YOUR DEVICE.</p>
+    <div class="info-box">ON PASSPORT: OPEN OZARU SIGNER → EXPORT PUBLIC KEY. THE DEVICE SHOWS A QR CODE — SCAN IT OR PASTE THE KEY BELOW.</div>
+    <label>PUBLIC KEY</label>
+    <input type="text" id="pubkeyInput" placeholder="02... OR xpub...">
+    <label>ARKADE URL (OPTIONAL)</label>
     <input type="text" id="arkadeUrlInput" placeholder="https://ark.arkade.com">
     <div class="modal-actions">
-      <button onclick="closeModal('connectModal')">Cancel</button>
-      <button class="btn-primary" onclick="connectWallet()">Connect</button>
+      <button onclick="closeModal('connectModal')">CANCEL</button>
+      <button class="btn-primary" onclick="connectWallet()">CONNECT</button>
     </div>
     <div class="modal-result" id="connectResult"></div>
   </div></div>
 
-  <!-- Send BTC Modal -->
+  <!-- Send -->
   <div class="modal-overlay" id="sendModal"><div class="modal">
-    <h3>→ Send Bitcoin</h3>
-    <p>Enter the destination address and amount. The unsigned transaction will be sent to your Passport Prime for approval.</p>
-    <label>Destination Address</label>
-    <input type="text" id="sendAddress" placeholder="bc1... or ark1..." style="font-size:.7rem;font-family:monospace">
-    <label>Amount (sats)</label>
+    <h3>SEND BTC</h3>
+    <p>SEND BITCOIN TO ANY ADDRESS. DEVICE MUST SIGN.</p>
+    <label>ADDRESS</label>
+    <input type="text" id="sendAddress" placeholder="bc1... OR ark1...">
+    <label>AMOUNT (SATS)</label>
     <input type="number" id="sendAmount" placeholder="10000" min="1">
     <div class="modal-actions">
-      <button onclick="closeModal('sendModal')">Cancel</button>
-      <button class="btn-primary" onclick="sendBtc()">Create &amp; Sign</button>
+      <button onclick="closeModal('sendModal')">CANCEL</button>
+      <button class="btn-primary" onclick="sendBtc()">SIGN & SEND</button>
     </div>
     <div class="modal-result" id="sendResult"></div>
   </div></div>
 
-  <!-- Pay Invoice Modal -->
+  <!-- Pay Lightning -->
   <div class="modal-overlay" id="payModal"><div class="modal">
-    <h3>⚡ Pay Lightning Invoice</h3>
-    <p>Paste a BOLT11 Lightning invoice. OZARU will create a Boltz submarine swap — review and sign on your Passport.</p>
-    <label>Lightning Invoice</label>
-    <textarea id="payInvoice" placeholder="lnbc..." style="font-size:.7rem;font-family:monospace"></textarea>
+    <h3>PAY INVOICE</h3>
+    <p>PAY ANY LIGHTNING INVOICE. DEVICE SIGNS THE SWAP.</p>
+    <label>INVOICE</label>
+    <textarea id="payInvoice" placeholder="lnbc..."></textarea>
     <div class="modal-actions">
-      <button onclick="closeModal('payModal')">Cancel</button>
-      <button class="btn-primary" onclick="payInvoice()">Pay via Passport</button>
+      <button onclick="closeModal('payModal')">CANCEL</button>
+      <button class="btn-primary" onclick="payInvoice()">SIGN & PAY</button>
     </div>
     <div class="modal-result" id="payResult"></div>
   </div></div>
 
-  <!-- Receive Modal -->
+  <!-- Receive -->
   <div class="modal-overlay" id="receiveModal"><div class="modal">
-    <h3>📥 Receive via Lightning</h3>
-    <p>Create a Lightning invoice to receive Bitcoin. A Boltz reverse swap will be created — review and sign on your Passport.</p>
-    <label>Amount (sats)</label>
+    <h3>GET BTC</h3>
+    <p>GENERATE LIGHTNING INVOICE TO RECEIVE. DEVICE SIGNS.</p>
+    <label>AMOUNT (SATS)</label>
     <input type="number" id="receiveAmount" placeholder="50000" min="1">
-    <label>Description (optional)</label>
-    <input type="text" id="receiveDesc" placeholder="Payment for...">
+    <label>NOTE (OPTIONAL)</label>
+    <input type="text" id="receiveDesc" placeholder="FOR...">
     <div class="modal-actions">
-      <button onclick="closeModal('receiveModal')">Cancel</button>
-      <button class="btn-primary" onclick="receiveBtc()">Create Invoice</button>
+      <button onclick="closeModal('receiveModal')">CANCEL</button>
+      <button class="btn-primary" onclick="receiveBtc()">CREATE</button>
     </div>
     <div class="modal-result" id="receiveResult"></div>
   </div></div>
 
-  <!-- Withdraw Modal -->
+  <!-- Withdraw -->
   <div class="modal-overlay" id="withdrawModal"><div class="modal">
-    <h3>🏦 Withdraw to On-Chain</h3>
-    <p>Move funds from your Arkade wallet to a regular Bitcoin address. The withdrawal transaction needs your Passport's signature.</p>
-    <label>Bitcoin Address</label>
-    <input type="text" id="withdrawAddress" placeholder="bc1..." style="font-size:.7rem;font-family:monospace">
-    <label>Amount (sats)</label>
+    <h3>WITHDRAW</h3>
+    <p>MOVE FUNDS FROM ARKADE TO ON-CHAIN. DEVICE SIGNS THE EXIT TX.</p>
+    <label>BTC ADDRESS</label>
+    <input type="text" id="withdrawAddress" placeholder="bc1...">
+    <label>AMOUNT (SATS)</label>
     <input type="number" id="withdrawAmount" placeholder="100000" min="1">
     <div class="modal-actions">
-      <button onclick="closeModal('withdrawModal')">Cancel</button>
-      <button class="btn-primary" onclick="withdrawBtc()">Withdraw</button>
+      <button onclick="closeModal('withdrawModal')">CANCEL</button>
+      <button class="btn-primary" onclick="withdrawBtc()">WITHDRAW</button>
     </div>
     <div class="modal-result" id="withdrawResult"></div>
   </div></div>
 
-  <!-- History Modal -->
+  <!-- History -->
   <div class="modal-overlay" id="historyModal"><div class="modal">
-    <h3>📋 Transaction History</h3>
-    <div id="historyContent"><p style="font-size:.78rem;color:var(--muted)">No transactions yet.</p></div>
+    <h3>TX LOG</h3>
+    <div id="historyContent"><p style="font-size:6px;color:var(--muted)">NO TRANSACTIONS YET.</p></div>
     <div class="modal-actions">
-      <button onclick="closeModal('historyModal')" style="width:100%">Close</button>
+      <button onclick="closeModal('historyModal')" style="width:100%">CLOSE</button>
     </div>
   </div></div>
-</div>
 
-<div class="container">
-  <div class="section-header"><h2>Spend Bitcoin</h2></div>
+  <!-- ── CARD PROVIDERS ── -->
+
+  <div class="section-header">
+    <span class="deco">◆◆◆</span>
+    <h2>GET A CARD</h2>
+    <span class="deco">◆◆◆</span>
+  </div>
+
   <div class="provider-grid" id="providerGrid"></div>
 </div>
 
-<footer>OZARU SIGNER &middot; Passport Prime &middot; Keys stay on your device &middot; Self-custodial Bitcoin</footer>
+<footer>
+  OZARU SIGNER · SELF-CUSTODIAL · KEYS ON DEVICE · BTC ONLY
+</footer>
 
 <script>
 const API = '';
 let connected = false;
-let pollInterval = null;
 
 function toast(m) {
-  const t=document.getElementById('toast');
-  t.textContent=m;
+  const t = document.getElementById('toast');
+  t.textContent = m;
   t.classList.add('show');
-  setTimeout(()=>t.classList.remove('show'),4000);
+  setTimeout(() => t.classList.remove('show'), 3500);
 }
 
-// ── Wallet Refresh ─────────────────────────────────────────
+// ── Wallet ──
 
 async function refreshWallet() {
   try {
@@ -252,45 +874,30 @@ async function refreshWallet() {
     const d = await r.json();
     connected = d.connected;
 
-    // Status badge
-    const statusEl = document.getElementById('walletStatus');
-    statusEl.textContent = d.connected ? 'Connected' : 'Disconnected';
-    statusEl.className = 'wallet-status' + (d.connected ? ' connected' : '');
+    const st = document.getElementById('walletStatus');
+    st.textContent = d.connected ? 'CONNECTED' : 'DISCONNECTED';
+    st.className = 'wallet-status' + (d.connected ? ' connected' : '');
 
-    // Balance
     document.getElementById('walletBalance').textContent =
       d.connected ? (d.balance_sats / 1e8).toFixed(8) + ' BTC' : '—';
     document.getElementById('walletBalanceSub').textContent =
       d.connected
-        ? d.balance_sats.toLocaleString() + ' sats' +
-          (d.balance_pending_sats > 0 ? ' (' + d.balance_pending_sats.toLocaleString() + ' pending)' : '') +
-          (d.num_vtxos ? ' · ' + d.num_vtxos + ' VTXOs' : '')
-        : 'Connect your Passport Prime to get started';
+        ? d.balance_sats.toLocaleString() + ' SATS' +
+          (d.balance_pending_sats > 0 ? ' | ' + d.balance_pending_sats.toLocaleString() + ' PENDING' : '') +
+          (d.num_vtxos ? ' | ' + d.num_vtxos + ' VTXOS' : '')
+        : 'CONNECT DEVICE TO PROCEED';
+    document.getElementById('walletAddress').textContent = d.address || 'NOT CONNECTED';
 
-    // Address
-    document.getElementById('walletAddress').textContent = d.address || 'Not connected';
-
-    // VTXOs
-    document.getElementById('walletVtxos').textContent = d.num_vtxos ? d.num_vtxos + ' VTXOs · ' + d.network : '';
-
-    // Passport badge
-    const badge = document.getElementById('passportBadge');
-    badge.style.display = d.connected ? 'inline-flex' : 'none';
-
-    // Enable/disable buttons
     document.getElementById('btnSend').disabled = !d.connected;
     document.getElementById('btnPay').disabled = !d.connected;
     document.getElementById('btnReceive').disabled = !d.connected;
     document.getElementById('btnWithdraw').disabled = !d.connected;
 
-    // Check for pending signing requests
-    if (d.pending_signing_requests > 0) {
-      await checkPending();
-    }
-  } catch(e) { console.error('Refresh error:', e); }
+    if (d.pending_signing_requests > 0) await checkPending();
+  } catch(e) { console.error(e); }
 }
 
-// ── Signing Flow ───────────────────────────────────────────
+// ── Signing ──
 
 async function checkPending() {
   try {
@@ -298,214 +905,46 @@ async function checkPending() {
     const d = await r.json();
     const requests = d.requests || [];
 
-    const notification = document.getElementById('notificationBar');
+    const noti = document.getElementById('notificationBar');
     const panel = document.getElementById('signingPanel');
 
     if (requests.length === 0) {
-      notification.classList.remove('show');
+      noti.classList.remove('show');
       panel.classList.remove('show');
       return;
     }
 
     const req = requests[0];
-
-    // Show notification
-    notification.classList.add('show');
+    noti.classList.add('show');
     document.getElementById('notificationText').textContent =
-      requests.length + ' request(s) pending — approve on your Passport Prime';
+      requests.length + ' PENDING — CHECK DEVICE';
 
-    // Show signing panel
     panel.classList.add('show');
     document.getElementById('sigAction').textContent = req.action.replace(/_/g, ' ');
     document.getElementById('sigAmount').textContent = req.metadata.amount_sats.toLocaleString();
     document.getElementById('sigDest').textContent = req.metadata.destination;
-    document.getElementById('sigDesc').textContent = req.metadata.description;
     document.getElementById('sigFee').textContent = req.metadata.fee_sats.toLocaleString();
-    document.getElementById('sigPayload').textContent = 'Payload: ' + req.payload_hex.substring(0, 80) + '...';
+    document.getElementById('sigPayload').textContent = 'PAYLOAD: ' + req.payload_hex.substring(0, 60) + '...';
 
-    // Check if it's been signed (poll for completion)
-    checkSignatureStatus(req.id);
-  } catch(e) { console.error('Pending check error:', e); }
+    checkSigStatus(req.id);
+  } catch(e) { console.error(e); }
 }
 
-async function checkSignatureStatus(requestId) {
+async function checkSigStatus(id) {
   try {
-    // Check if the request has been signed by querying pending again
     const r = await fetch(API + '/api/arkade/pending-requests');
     const d = await r.json();
-    const stillPending = (d.requests || []).some(r => r.id === requestId);
-    if (!stillPending) {
-      // Request was signed and processed — refresh
+    const still = (d.requests || []).some(r => r.id === id);
+    if (!still) {
       document.getElementById('signingPanel').classList.remove('show');
       document.getElementById('notificationBar').classList.remove('show');
-      await refreshWallet();
-      toast('✅ Transaction signed by Passport Prime and submitted');
-    }
-  } catch(e) { /* ignore polling errors */ }
-}
-
-// ── Connect ────────────────────────────────────────────────
-
-function showConnect() { showModal('connectModal'); }
-
-async function connectWallet() {
-  const pk = document.getElementById('pubkeyInput').value.trim();
-  if (!pk) {
-    document.getElementById('connectResult').textContent = 'Enter your Passport Prime public key';
-    return;
-  }
-  document.getElementById('connectResult').textContent = 'Connecting to Arkade operator...';
-  document.getElementById('connectResult').className = 'modal-result';
-  try {
-    const r = await fetch(API + '/api/arkade/connect', {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({
-        passport_pubkey: pk,
-        arkade_url: document.getElementById('arkadeUrlInput').value || null
-      })
-    });
-    const d = await r.json();
-    document.getElementById('connectResult').textContent = d.message || d.error || JSON.stringify(d);
-    document.getElementById('connectResult').className = 'modal-result' + (d.connected ? ' success' : '');
-    if (d.connected) {
-      closeModal('connectModal');
-      toast('🟢 Passport Prime connected to Arkade');
       refreshWallet();
+      toast('✓ SIGNED & SUBMITTED');
     }
-  } catch(e) {
-    document.getElementById('connectResult').textContent = 'Error: ' + e.message;
-  }
+  } catch(e) {}
 }
 
-// ── Send BTC ───────────────────────────────────────────────
-
-function showSend() { if(!connected){toast('Connect Passport first');return} showModal('sendModal'); }
-
-async function sendBtc() {
-  const addr = document.getElementById('sendAddress').value.trim();
-  const amt = parseInt(document.getElementById('sendAmount').value);
-  if (!addr || !amt) { document.getElementById('sendResult').textContent = 'Fill in all fields'; return; }
-  document.getElementById('sendResult').textContent = 'Creating signing request...';
-  try {
-    const r = await fetch(API + '/api/arkade/send', {
-      method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({ address: addr, amount_sats: amt })
-    });
-    const d = await r.json();
-    document.getElementById('sendResult').textContent = d.message || d.error || JSON.stringify(d);
-    document.getElementById('sendResult').className = 'modal-result' + (d.request_id ? ' success' : '');
-    if (d.request_id) {
-      closeModal('sendModal');
-      toast('🔐 Check your Passport Prime to sign the send');
-      await checkPending();
-    }
-  } catch(e) { document.getElementById('sendResult').textContent = 'Error: ' + e.message; }
-}
-
-// ── Pay Invoice ────────────────────────────────────────────
-
-function showPay() { if(!connected){toast('Connect Passport first');return} showModal('payModal'); }
-
-async function payInvoice() {
-  const inv = document.getElementById('payInvoice').value.trim();
-  if (!inv) { document.getElementById('payResult').textContent = 'Paste a Lightning invoice'; return; }
-  document.getElementById('payResult').textContent = 'Creating submarine swap...';
-  try {
-    const r = await fetch(API + '/api/arkade/pay-invoice', {
-      method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({ invoice: inv })
-    });
-    const d = await r.json();
-    document.getElementById('payResult').textContent = d.message || d.error || JSON.stringify(d);
-    document.getElementById('payResult').className = 'modal-result' + (d.request_id ? ' success' : '');
-    if (d.request_id) {
-      closeModal('payModal');
-      toast('🔐 Approve the swap on your Passport Prime');
-      await checkPending();
-    }
-  } catch(e) { document.getElementById('payResult').textContent = 'Error: ' + e.message; }
-}
-
-// ── Receive Lightning ──────────────────────────────────────
-
-function showReceive() { if(!connected){toast('Connect Passport first');return} showModal('receiveModal'); }
-
-async function receiveBtc() {
-  const amt = parseInt(document.getElementById('receiveAmount').value);
-  if (!amt) { document.getElementById('receiveResult').textContent = 'Enter amount in sats'; return; }
-  const desc = document.getElementById('receiveDesc').value.trim() || null;
-  document.getElementById('receiveResult').textContent = 'Creating reverse swap...';
-  try {
-    const r = await fetch(API + '/api/arkade/create-invoice', {
-      method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({ amount_sats: amt, description: desc })
-    });
-    const d = await r.json();
-    document.getElementById('receiveResult').textContent = d.message || d.error || JSON.stringify(d);
-    document.getElementById('receiveResult').className = 'modal-result' + (d.request_id ? ' success' : '');
-    if (d.request_id) {
-      closeModal('receiveModal');
-      toast('🔐 Check your Passport to approve the receive');
-      await checkPending();
-    }
-  } catch(e) { document.getElementById('receiveResult').textContent = 'Error: ' + e.message; }
-}
-
-// ── Withdraw ───────────────────────────────────────────────
-
-function showWithdraw() { if(!connected){toast('Connect Passport first');return} showModal('withdrawModal'); }
-
-async function withdrawBtc() {
-  const addr = document.getElementById('withdrawAddress').value.trim();
-  const amt = parseInt(document.getElementById('withdrawAmount').value);
-  if (!addr || !amt) { document.getElementById('withdrawResult').textContent = 'Fill in all fields'; return; }
-  document.getElementById('withdrawResult').textContent = 'Creating withdrawal...';
-  try {
-    const r = await fetch(API + '/api/arkade/withdraw', {
-      method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({ address: addr, amount_sats: amt })
-    });
-    const d = await r.json();
-    document.getElementById('withdrawResult').textContent = d.message || d.error || JSON.stringify(d);
-    document.getElementById('withdrawResult').className = 'modal-result' + (d.request_id ? ' success' : '');
-    if (d.request_id) {
-      closeModal('withdrawModal');
-      toast('🔐 Approve the withdrawal on your Passport Prime');
-      await checkPending();
-    }
-  } catch(e) { document.getElementById('withdrawResult').textContent = 'Error: ' + e.message; }
-}
-
-// ── History ────────────────────────────────────────────────
-
-async function showHistory() {
-  showModal('historyModal');
-  document.getElementById('historyContent').innerHTML = '<p style="font-size:.78rem;color:var(--muted)">Loading...</p>';
-  try {
-    const r = await fetch(API + '/api/arkade/transaction-history');
-    const d = await r.json();
-    const history = d.history || [];
-    if (history.length === 0) {
-      document.getElementById('historyContent').innerHTML = '<p style="font-size:.78rem;color:var(--muted)">No transactions yet.</p>';
-      return;
-    }
-    let html = '<div class="history-list">';
-    history.forEach(h => {
-      html += '<div class="history-item">' +
-        '<span><span class="h-action">' + h.action.replace(/_/g, ' ') + '</span> · ' + h.destination.substring(0,16) + '...</span>' +
-        '<span class="h-amount">' + (h.amount_sats / 1e8).toFixed(8) + ' BTC</span>' +
-        '<span class="h-status ' + (h.status === 'completed' ? 'done' : 'pending') + '">' + h.status + '</span>' +
-        '</div>';
-    });
-    html += '</div>';
-    document.getElementById('historyContent').innerHTML = html;
-  } catch(e) {
-    document.getElementById('historyContent').innerHTML = '<p style="font-size:.78rem;color:var(--muted)">Failed to load history</p>';
-  }
-}
-
-// ── Utility ────────────────────────────────────────────────
+// ── Modals ──
 
 function showModal(id) { document.getElementById(id).classList.add('show'); }
 function closeModal(id) {
@@ -514,32 +953,193 @@ function closeModal(id) {
   if (r) { r.textContent = ''; r.className = 'modal-result'; }
 }
 
-// ── Provider List ──────────────────────────────────────────
+function showConnect() { showModal('connectModal'); }
+function showSend() { if(!connected){toast('CONNECT DEVICE FIRST');return} showModal('sendModal'); }
+function showPay() { if(!connected){toast('CONNECT DEVICE FIRST');return} showModal('payModal'); }
+function showReceive() { if(!connected){toast('CONNECT DEVICE FIRST');return} showModal('receiveModal'); }
+function showWithdraw() { if(!connected){toast('CONNECT DEVICE FIRST');return} showModal('withdrawModal'); }
+
+// ── Connect ──
+
+async function connectWallet() {
+  const pk = document.getElementById('pubkeyInput').value.trim();
+  if (!pk) {
+    document.getElementById('connectResult').textContent = 'ENTER PUBLIC KEY';
+    return;
+  }
+  document.getElementById('connectResult').textContent = 'CONNECTING...';
+  try {
+    const r = await fetch(API + '/api/arkade/connect', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({
+        passport_pubkey: pk,
+        arkade_url: document.getElementById('arkadeUrlInput').value || null
+      })
+    });
+    const d = await r.json();
+    document.getElementById('connectResult').textContent = d.message || d.error || 'ERROR';
+    document.getElementById('connectResult').className = 'modal-result' + (d.connected ? ' success' : '');
+    if (d.connected) { closeModal('connectModal'); toast('✓ DEVICE CONNECTED'); refreshWallet(); }
+  } catch(e) { document.getElementById('connectResult').textContent = 'ERR: ' + e.message; }
+}
+
+// ── Send ──
+
+async function sendBtc() {
+  const addr = document.getElementById('sendAddress').value.trim();
+  const amt = parseInt(document.getElementById('sendAmount').value);
+  if (!addr || !amt) { document.getElementById('sendResult').textContent = 'FILL ALL FIELDS'; return; }
+  document.getElementById('sendResult').textContent = 'CREATING...';
+  try {
+    const r = await fetch(API + '/api/arkade/send', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ address: addr, amount_sats: amt })
+    });
+    const d = await r.json();
+    document.getElementById('sendResult').textContent = d.message || d.error || 'ERROR';
+    document.getElementById('sendResult').className = 'modal-result' + (d.request_id ? ' success' : '');
+    if (d.request_id) { closeModal('sendModal'); toast('⚠ CHECK DEVICE TO SIGN'); await checkPending(); }
+  } catch(e) { document.getElementById('sendResult').textContent = 'ERR: ' + e.message; }
+}
+
+// ── Pay ──
+
+async function payInvoice() {
+  const inv = document.getElementById('payInvoice').value.trim();
+  if (!inv) { document.getElementById('payResult').textContent = 'PASTE INVOICE'; return; }
+  document.getElementById('payResult').textContent = 'CREATING SWAP...';
+  try {
+    const r = await fetch(API + '/api/arkade/pay-invoice', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ invoice: inv })
+    });
+    const d = await r.json();
+    document.getElementById('payResult').textContent = d.message || d.error || 'ERROR';
+    document.getElementById('payResult').className = 'modal-result' + (d.request_id ? ' success' : '');
+    if (d.request_id) { closeModal('payModal'); toast('⚠ CHECK DEVICE TO SIGN'); await checkPending(); }
+  } catch(e) { document.getElementById('payResult').textContent = 'ERR: ' + e.message; }
+}
+
+// ── Receive ──
+
+async function receiveBtc() {
+  const amt = parseInt(document.getElementById('receiveAmount').value);
+  if (!amt) { document.getElementById('receiveResult').textContent = 'ENTER AMOUNT'; return; }
+  document.getElementById('receiveResult').textContent = 'CREATING INVOICE...';
+  try {
+    const r = await fetch(API + '/api/arkade/create-invoice', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({
+        amount_sats: amt,
+        description: document.getElementById('receiveDesc').value || null
+      })
+    });
+    const d = await r.json();
+    document.getElementById('receiveResult').textContent = d.message || d.error || 'ERROR';
+    document.getElementById('receiveResult').className = 'modal-result' + (d.request_id ? ' success' : '');
+    if (d.request_id) { closeModal('receiveModal'); toast('⚠ CHECK DEVICE TO SIGN'); await checkPending(); }
+  } catch(e) { document.getElementById('receiveResult').textContent = 'ERR: ' + e.message; }
+}
+
+// ── Withdraw ──
+
+async function withdrawBtc() {
+  const addr = document.getElementById('withdrawAddress').value.trim();
+  const amt = parseInt(document.getElementById('withdrawAmount').value);
+  if (!addr || !amt) { document.getElementById('withdrawResult').textContent = 'FILL ALL FIELDS'; return; }
+  document.getElementById('withdrawResult').textContent = 'CREATING TX...';
+  try {
+    const r = await fetch(API + '/api/arkade/withdraw', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ address: addr, amount_sats: amt })
+    });
+    const d = await r.json();
+    document.getElementById('withdrawResult').textContent = d.message || d.error || 'ERROR';
+    document.getElementById('withdrawResult').className = 'modal-result' + (d.request_id ? ' success' : '');
+    if (d.request_id) { closeModal('withdrawModal'); toast('⚠ CHECK DEVICE TO SIGN'); await checkPending(); }
+  } catch(e) { document.getElementById('withdrawResult').textContent = 'ERR: ' + e.message; }
+}
+
+// ── History ──
+
+async function showHistory() {
+  showModal('historyModal');
+  document.getElementById('historyContent').innerHTML = '<p style="font-size:6px;color:var(--muted)">LOADING...</p>';
+  try {
+    const r = await fetch(API + '/api/arkade/transaction-history');
+    const d = await r.json();
+    const h = d.history || [];
+    if (h.length === 0) {
+      document.getElementById('historyContent').innerHTML = '<p style="font-size:6px;color:var(--muted)">EMPTY.</p>';
+      return;
+    }
+    let html = '';
+    h.forEach(tx => {
+      html += '<div style="border-bottom:1px solid #222;padding:6px 0;font-size:6px">' +
+        '<span>' + tx.action.replace(/_/g,' ') + '</span> · ' +
+        '<span>' + (tx.amount_sats/1e8).toFixed(8) + ' BTC</span>' +
+        ' <span style="color:#666">' + tx.status + '</span></div>';
+    });
+    document.getElementById('historyContent').innerHTML = html;
+  } catch(e) {
+    document.getElementById('historyContent').innerHTML = '<p style="font-size:6px;color:var(--muted)">FAILED TO LOAD</p>';
+  }
+}
+
+// ── CARD PROVIDERS ──
 
 const providers = [
-  {n:"Bitrefill",d:"Gift cards for 1000+ brands. Lightning.",u:"https://bitrefill.com",i:"🎁",t:"GIFT CARDS"},
-  {n:"Travala",d:"Flights and hotels worldwide with BTC.",u:"https://travala.com",i:"✈️",t:"TRAVEL"},
-  {n:"2Fiat",d:"Virtual Mastercard with BTC/Lightning. No KYC.",u:"https://2fiat.com",i:"💳",t:"CARD"},
-  {n:"Trocador",d:"Privacy swap aggregator. 20+ exchanges.",u:"https://trocador.app/en/?ref=z5XqQPHqR4",i:"🔄",t:"SWAP"},
-  {n:"Stealths",d:"Privacy marketplace. Prepaid Visa/MC.",u:"https://stealths.net",i:"🕶️",t:"VOUCHER"},
-  {n:"The Bitcoin Company",d:"Pay bills, gift cards with Lightning.",u:"https://thebitcoincompany.com",i:"🏪",t:"BILL PAY"},
-  {n:"Coinsbee",d:"Gift cards for 1000+ brands. Lightning.",u:"https://coinsbee.com",i:"🎯",t:"GIFT CARDS"},
-  {n:"Namecheap",d:"Domains & hosting with Bitcoin.",u:"https://namecheap.com",i:"🌐",t:"HOSTING"},
-  {n:"Newegg",d:"Electronics with Bitcoin.",u:"https://newegg.com",i:"🖥️",t:"TECH"},
+  {
+    n: "2FIAT",
+    d: "VIRTUAL MASTERCARD · BTC / LIGHTNING · NO KYC",
+    u: "https://2fiat.com",
+    i: "💳",
+    t: "VIRTUAL"
+  },
+  {
+    n: "STEALTHS",
+    d: "PREPAID VISA / MASTERCARD · PRIVACY MARKET",
+    u: "https://stealths.net",
+    i: "🕶️",
+    t: "PREPAID"
+  },
+  {
+    n: "BITREFILL",
+    d: "GIFT CARDS · 1000+ BRANDS · LIGHTNING",
+    u: "https://bitrefill.com",
+    i: "🎁",
+    t: "GIFT"
+  },
+  {
+    n: "COINSBEE",
+    d: "GIFT CARDS · 1000+ BRANDS · LIGHTNING",
+    u: "https://coinsbee.com",
+    i: "🎯",
+    t: "GIFT"
+  }
 ];
 
 const grid = document.getElementById('providerGrid');
 providers.forEach(p => {
   const c = document.createElement('a');
   c.href = p.u; c.target = '_blank'; c.rel = 'noopener'; c.className = 'provider-card';
-  c.innerHTML = '<div class="card-left"><div class="card-icon">' + p.i + '</div><div class="card-info"><div class="card-name">' + p.n + '</div><div class="card-desc">' + p.d + '</div></div><span class="card-tag">' + p.t + '</span></div><span class="card-arrow">→</span>';
+  c.innerHTML =
+    '<div class="card-left">' +
+      '<div class="card-icon">' + p.i + '</div>' +
+      '<div class="card-info">' +
+        '<div class="card-name">' + p.n + '</div>' +
+        '<div class="card-desc">' + p.d + '</div>' +
+      '</div>' +
+      '<span class="card-tag">' + p.t + '</span>' +
+    '</div>' +
+    '<span class="card-arrow">▸</span>';
   grid.appendChild(c);
 });
 
-// ── Startup ────────────────────────────────────────────────
+// ── Init ──
 
 refreshWallet();
-pollInterval = setInterval(refreshWallet, 15000);
+setInterval(refreshWallet, 15000);
 setInterval(checkPending, 5000);
 </script>
 </body>

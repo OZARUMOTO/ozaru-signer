@@ -50,55 +50,28 @@ A **full-stack self-custodial Bitcoin spending app** where:
 
 ## Features ✨
 
+### 🖥️ Arcade Dashboard
+![Dashboard](screenshots/dashboard.png)
+
+Black arcade aesthetic with Press Start 2P pixel font. CRT scan line overlay. White text on black background. All wallet actions disabled until your Passport is connected.
+
 ### 🔗 Connect Your Passport Prime
 ![Connect Passport](screenshots/connect-passport.png)
 
 Enter your Passport Prime public key. The seed never leaves the device — only the public key is shared with the server and registered with the Arkade operator.
 
-### 💰 Wallet Dashboard
-![Dashboard](screenshots/dashboard.png)
-
-Real-time balance, VTXO count, and wallet status. All actions disabled until your Passport is connected.
-
-### → Send Bitcoin
+### → Send / Pay / Receive / Withdraw
 ![Send BTC](screenshots/send-btc.png)
-
-Enter an on-chain address and amount. The backend creates an unsigned transaction and sends it to your Passport for approval.
-
-### ⚡ Pay Lightning Invoices
-![Pay Invoice](screenshots/pay-invoice.png)
-
-Paste any BOLT11 Lightning invoice. OZARU creates a Boltz submarine swap — review and sign on your Passport.
-
-### 📥 Receive via Lightning
-![Receive](screenshots/receive.png)
-
-Generate a Lightning invoice to receive Bitcoin directly into your Arkade wallet via a reverse swap.
-
-### 🏦 Withdraw to On-Chain
-![Withdraw](screenshots/withdraw.png)
-
-Move funds from your Arkade wallet to any Bitcoin address. The withdrawal needs your Passport's signature.
-
-### 🔐 Passport Signing Flow
-![Signing](screenshots/signing-panel.png)
 
 Every transaction is reviewed on the Passport Prime's secure display. Amount, destination, and fee are shown. You approve or reject on-device. The signature is relayed back to the server and the transaction is broadcast.
 
-### 🛒 Spend Bitcoin at 9+ Providers
-![Providers](screenshots/providers.png)
-
-| Provider | Category | Lightning? |
-|----------|----------|------------|
-| [Bitrefill](https://bitrefill.com) | Gift cards | ✅ |
-| [Travala](https://travala.com) | Travel | ✅ |
-| [2Fiat](https://2fiat.com) | Virtual card | ✅ |
-| [Trocador](https://trocador.app/en/?ref=z5XqQPHqR4) | Swap | ✅ |
-| [Stealths](https://stealths.net) | Vouchers | ✅ |
-| [The Bitcoin Company](https://thebitcoincompany.com) | Bill pay | ✅ |
-| [Coinsbee](https://coinsbee.com) | Gift cards | ✅ |
-| [Namecheap](https://namecheap.com) | Hosting | ✅ |
-| [Newegg](https://newegg.com) | Electronics | ❌ On-chain |
+### 💳 Get a Card — Spend Bitcoin Everywhere
+| Provider | What It Is | Lightning? |
+|----------|-----------|------------|
+| [2Fiat](https://2fiat.com) | Virtual Mastercard — BTC/Lightning, no KYC | ✅ |
+| [Stealths](https://stealths.net) | Prepaid Visa/Mastercard privacy market | ✅ |
+| [Bitrefill](https://bitrefill.com) | Gift cards for 1000+ brands | ✅ |
+| [Coinsbee](https://coinsbee.com) | Gift cards for 1000+ brands | ✅ |
 
 ---
 
