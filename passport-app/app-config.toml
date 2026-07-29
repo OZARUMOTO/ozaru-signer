@@ -1,0 +1,23 @@
+app-name = "ozaru-signer"
+friendly-app-name = "OZARU SIGNER"
+launcher-app-name = "OZARU SIGNER"
+description = "Hardware signing companion for OZARU SIGNER — approve Bitcoin transactions on your Passport Prime"
+icon = "resources/icon.svg"
+app-id = "0x4f5a4152555f5349474e45525f303030"
+version = "0.1.0"
+min-keyos-version = "1.0.0"
+
+[publisher]
+name = "OZARU"
+contact-email = "hello@ozaru.io"
+support-url = "https://ozaru.io/support"
+
+[permissions]
+"os/settings" = ["GetDeviceName", "GetFirmwareVersion"]
+"secure-element/sign" = ["SignHash", "GetPublicKey"]
+"bluetooth/peripheral" = ["Advertise", "SendData", "ReceiveData"]
+"bluetooth/central" = ["Scan", "Connect", "SendData", "ReceiveData"]
+"nfc" = ["Read", "Write"]
+"ui/display" = ["ShowScreen", "ShowNotification"]
+"crypto" = ["Sha256", "Secp256k1"]
+"storage/user" = ["Read", "Write"]

@@ -1,0 +1,31 @@
+[package]
+name = "ozaru-signer-backend"
+version = "0.2.0"
+edition = "2021"
+description = "OZARU SIGNER — Self-custodial Bitcoin spending. Passport Prime holds the keys. Arkade handles the transactions."
+
+[dependencies]
+# Web framework
+axum = { version = "0.8", features = ["macros"] }
+tokio = { version = "1", features = ["full"] }
+tower = "0.5"
+tower-http = { version = "0.6", features = ["cors", "trace"] }
+
+# Serialization
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# HTTP client — used for Arkade operator REST API calls
+reqwest = { version = "0.12", features = ["json"] }
+
+# Crypto
+sha2 = "0.10"
+hex = "0.4"
+rand = "0.8"
+
+# Utilities
+thiserror = "2"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+dotenvy = "0.15"
+url = "2"

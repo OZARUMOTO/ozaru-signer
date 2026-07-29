@@ -1,0 +1,26 @@
+# Rust
+target/
+Cargo.lock
+
+# Environment
+.env
+.env.local
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Passport Prime build artifacts
+passport-app/build/
+passport-app/*.signed
+passport-app/*.elf
+
+# Node (if ever used)
+node_modules/
