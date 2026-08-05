@@ -1,17 +1,18 @@
+use crate::arkade::{types::*, ArkadeClient};
 use axum::{
-    extract::State,
-    http::StatusCode,
+    extract::{Request, State},
+    http::{header::AUTHORIZATION, StatusCode},
+    middleware::{from_fn_with_state, Next},
     response::{IntoResponse, Response},
-    Json, Router,
     routing::{get, post},
+    Json, Router,
 };
 use std::sync::Arc;
 use tokio::sync::Mutex;
-use crate::arkade::{ArkadeClient, types::*};
 
 pub type ArkadeState = Arc<Mutex<ArkadeClient>>;
 
-pub fn routes(arkade: ArkadeState) -> Router {
+pub fn routes(arkade: ArkadeState, api_token: Option<String>) -> Router {
     Router::new()
         .route("/api/arkade/status", get(wallet_status))
         .route("/api/arkade/connect", post(connect_wallet))
@@ -22,7 +23,39 @@ pub fn routes(arkade: ArkadeState) -> Router {
         .route("/api/arkade/pending-requests", get(pending_requests))
         .route("/api/arkade/submit-signature", post(submit_signature))
         .route("/api/arkade/transaction-history", get(transaction_history))
+        .layer(from_fn_with_state(api_token, require_api_token))
         .with_state(arkade)
+}
+
+async fn require_api_token(
+    State(expected): State<Option<String>>,
+    request: Request,
+    next: Next,
+) -> Response {
+    let Some(expected) = expected else {
+        return (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(serde_json::json!({
+                "error": "legacy Arkade/Boltz routes are locked; set OZARU_API_TOKEN"
+            })),
+        )
+            .into_response();
+    };
+    let authorized = crate::api::native_lightning::bearer_token_matches(
+        request
+            .headers()
+            .get(AUTHORIZATION)
+            .and_then(|value| value.to_str().ok()),
+        &expected,
+    );
+    if !authorized {
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(serde_json::json!({ "error": "missing or invalid API token" })),
+        )
+            .into_response();
+    }
+    next.run(request).await
 }
 
 fn ok(v: serde_json::Value) -> Response {
@@ -30,7 +63,11 @@ fn ok(v: serde_json::Value) -> Response {
 }
 
 fn err(msg: &str) -> Response {
-    (StatusCode::BAD_REQUEST, Json(serde_json::json!({"error": msg}))).into_response()
+    (
+        StatusCode::BAD_REQUEST,
+        Json(serde_json::json!({"error": msg})),
+    )
+        .into_response()
 }
 
 // ─── Wallet Status ──────────────────────────────────────────────
@@ -39,7 +76,11 @@ async fn wallet_status(State(a): State<ArkadeState>) -> Response {
     let c = a.lock().await;
     let s = c.status();
     let _history: Vec<TransactionHistoryItem> = c.history.clone();
-    let pending_count = c.pending_signing_requests.iter().filter(|r| r.status == "pending").count();
+    let pending_count = c
+        .pending_signing_requests
+        .iter()
+        .filter(|r| r.status == "pending")
+        .count();
     ok(serde_json::json!({
         "connected": s.connected,
         "address": s.address,
@@ -60,7 +101,10 @@ async fn connect_wallet(
     Json(body): Json<ConnectRequest>,
 ) -> Response {
     let mut c = a.lock().await;
-    match c.connect(&body.passport_pubkey, body.arkade_url.as_deref()).await {
+    match c
+        .connect(&body.passport_pubkey, body.arkade_url.as_deref())
+        .await
+    {
         Ok(s) => ok(serde_json::json!({
             "connected": true,
             "address": s.address,
@@ -74,23 +118,22 @@ async fn connect_wallet(
 
 // ─── Send BTC (creates signing request for Passport) ────────────
 
-async fn send_btc(
-    State(a): State<ArkadeState>,
-    Json(body): Json<SendRequest>,
-) -> Response {
+async fn send_btc(State(a): State<ArkadeState>, Json(body): Json<SendRequest>) -> Response {
     let mut c = a.lock().await;
     match c.create_send_tx(&body.address, body.amount_sats).await {
         Ok(request_id) => {
             let pending = c.get_pending_requests();
             let req = pending.iter().find(|r| r.id == request_id);
-            let signing_info = req.map(|r| serde_json::json!({
-                "request_id": r.id,
-                "action": r.action,
-                "amount_sats": r.metadata.amount_sats,
-                "destination": r.metadata.destination,
-                "description": r.metadata.description,
-                "fee_sats": r.metadata.fee_sats,
-            }));
+            let signing_info = req.map(|r| {
+                serde_json::json!({
+                    "request_id": r.id,
+                    "action": r.action,
+                    "amount_sats": r.metadata.amount_sats,
+                    "destination": r.metadata.destination,
+                    "description": r.metadata.description,
+                    "fee_sats": r.metadata.fee_sats,
+                })
+            });
             ok(serde_json::json!({
                 "request_id": request_id,
                 "status": "awaiting_passport_signature",
@@ -113,13 +156,15 @@ async fn pay_invoice(
         Ok(request_id) => {
             let pending = c.get_pending_requests();
             let req = pending.iter().find(|r| r.id == request_id);
-            let signing_info = req.map(|r| serde_json::json!({
-                "request_id": r.id,
-                "action": r.action,
-                "amount_sats": r.metadata.amount_sats,
-                "description": r.metadata.description,
-                "fee_sats": r.metadata.fee_sats,
-            }));
+            let signing_info = req.map(|r| {
+                serde_json::json!({
+                    "request_id": r.id,
+                    "action": r.action,
+                    "amount_sats": r.metadata.amount_sats,
+                    "description": r.metadata.description,
+                    "fee_sats": r.metadata.fee_sats,
+                })
+            });
             ok(serde_json::json!({
                 "request_id": request_id,
                 "status": "awaiting_passport_signature",
@@ -138,16 +183,21 @@ async fn create_invoice(
     Json(body): Json<CreateInvoiceRequest>,
 ) -> Response {
     let mut c = a.lock().await;
-    match c.create_lightning_invoice(body.amount_sats, body.description.as_deref()).await {
+    match c
+        .create_lightning_invoice(body.amount_sats, body.description.as_deref())
+        .await
+    {
         Ok(request_id) => {
             let pending = c.get_pending_requests();
             let req = pending.iter().find(|r| r.id == request_id);
-            let signing_info = req.map(|r| serde_json::json!({
-                "request_id": r.id,
-                "action": r.action,
-                "amount_sats": r.metadata.amount_sats,
-                "description": r.metadata.description,
-            }));
+            let signing_info = req.map(|r| {
+                serde_json::json!({
+                    "request_id": r.id,
+                    "action": r.action,
+                    "amount_sats": r.metadata.amount_sats,
+                    "description": r.metadata.description,
+                })
+            });
             ok(serde_json::json!({
                 "request_id": request_id,
                 "status": "awaiting_passport_signature",
@@ -161,23 +211,22 @@ async fn create_invoice(
 
 // ─── Withdraw to on-chain (creates signing request) ─────────────
 
-async fn withdraw(
-    State(a): State<ArkadeState>,
-    Json(body): Json<WithdrawRequest>,
-) -> Response {
+async fn withdraw(State(a): State<ArkadeState>, Json(body): Json<WithdrawRequest>) -> Response {
     let mut c = a.lock().await;
     match c.create_withdrawal(&body.address, body.amount_sats).await {
         Ok(request_id) => {
             let pending = c.get_pending_requests();
             let req = pending.iter().find(|r| r.id == request_id);
-            let signing_info = req.map(|r| serde_json::json!({
-                "request_id": r.id,
-                "action": r.action,
-                "amount_sats": r.metadata.amount_sats,
-                "destination": r.metadata.destination,
-                "description": r.metadata.description,
-                "fee_sats": r.metadata.fee_sats,
-            }));
+            let signing_info = req.map(|r| {
+                serde_json::json!({
+                    "request_id": r.id,
+                    "action": r.action,
+                    "amount_sats": r.metadata.amount_sats,
+                    "destination": r.metadata.destination,
+                    "description": r.metadata.description,
+                    "fee_sats": r.metadata.fee_sats,
+                })
+            });
             ok(serde_json::json!({
                 "request_id": request_id,
                 "status": "awaiting_passport_signature",
@@ -207,7 +256,9 @@ async fn submit_signature(
     match c.submit_signature(&body.request_id, &body.signature_hex) {
         Ok(id) => {
             // Find the request to determine what to do next
-            let request = c.pending_signing_requests.iter()
+            let request = c
+                .pending_signing_requests
+                .iter()
                 .find(|r| r.id == id)
                 .cloned();
             drop(c); // release lock for async completion
@@ -233,7 +284,10 @@ async fn submit_signature(
                 }
                 Some(r) if r.action == "pay_lightning" => {
                     let c2 = a.lock().await;
-                    match c2.complete_lightning_payment(&id, &body.signature_hex).await {
+                    match c2
+                        .complete_lightning_payment(&id, &body.signature_hex)
+                        .await
+                    {
                         Ok(result) => ok(serde_json::json!({
                             "status": "paid",
                             "swap_id": result.swap_id,
@@ -251,7 +305,10 @@ async fn submit_signature(
                 }
                 Some(r) if r.action == "receive_lightning" => {
                     let c2 = a.lock().await;
-                    match c2.complete_lightning_receive(&id, &body.signature_hex).await {
+                    match c2
+                        .complete_lightning_receive(&id, &body.signature_hex)
+                        .await
+                    {
                         Ok(result) => ok(serde_json::json!({
                             "status": "active",
                             "invoice": result.invoice,

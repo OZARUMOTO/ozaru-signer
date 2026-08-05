@@ -117,5 +117,3 @@ pub struct SubmitSignatureRequest {
     pub request_id: String,
     pub signature_hex: String,
 }
-
-

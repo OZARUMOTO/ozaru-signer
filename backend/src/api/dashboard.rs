@@ -1,4 +1,4 @@
-use axum::{response::Html, response::IntoResponse, Router, routing::get};
+use axum::{response::Html, response::IntoResponse, routing::get, Router};
 
 pub fn routes() -> Router {
     Router::new()

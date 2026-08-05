@@ -4,6 +4,10 @@ version = "0.2.0"
 edition = "2021"
 description = "OZARU SIGNER — Self-custodial Bitcoin spending. Passport Prime holds the keys. Arkade handles the transactions."
 
+[lib]
+name = "ozaru_signer_backend"
+path = "src/lib.rs"
+
 [dependencies]
 # Web framework
 axum = { version = "0.8", features = ["macros"] }
@@ -15,13 +19,22 @@ tower-http = { version = "0.6", features = ["cors", "trace"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
-# HTTP client — used for Arkade operator REST API calls
+# HTTP client — retained for the legacy Arkade adapter during migration
 reqwest = { version = "0.12", features = ["json"] }
+
+# Official LDK node runtime: persistence, chain sync, channels, gossip,
+# routing, and standard BOLT11 payments. RoboSats hold-invoice handling
+# remains behind our native_lightning boundary until lower-level HTLC wiring.
+ldk-node = "0.7.0"
+lightning = "0.2.0"
 
 # Crypto
 sha2 = "0.10"
 hex = "0.4"
 rand = "0.8"
+pgp = "0.20"
+zeroize = "1"
+chacha20poly1305 = "0.10"
 
 # Utilities
 thiserror = "2"

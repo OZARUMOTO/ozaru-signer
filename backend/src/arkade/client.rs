@@ -1,6 +1,6 @@
+use crate::arkade::types::*;
 use crate::config::Config;
 use crate::error::{AppError, AppResult};
-use crate::arkade::types::*;
 use std::sync::Arc;
 use tokio::sync::Mutex;
 
@@ -54,7 +54,11 @@ impl ArkadeClient {
     ///
     /// The seed phrase never leaves the Passport. Only the public key
     /// is sent to the server, which registers it with the Arkade operator.
-    pub async fn connect(&mut self, passport_pubkey: &str, custom_url: Option<&str>) -> AppResult<WalletStatus> {
+    pub async fn connect(
+        &mut self,
+        passport_pubkey: &str,
+        custom_url: Option<&str>,
+    ) -> AppResult<WalletStatus> {
         let server = custom_url.unwrap_or(&self.arkade_url);
         let base = server.trim_end_matches('/');
 
@@ -66,7 +70,10 @@ impl ArkadeClient {
                 tracing::info!("🟠 Arkade operator: {:?}", info.get("version"));
             }
             Err(e) => {
-                tracing::warn!("⚠️  Arkade operator unreachable: {} — continuing in offline mode", e);
+                tracing::warn!(
+                    "⚠️  Arkade operator unreachable: {} — continuing in offline mode",
+                    e
+                );
             }
         }
 
@@ -78,7 +85,10 @@ impl ArkadeClient {
                 if resp.status().is_success() {
                     tracing::info!("✅ Public key registered with Arkade operator");
                 } else {
-                    tracing::warn!("⚠️ Registration returned {} — may require operator approval", resp.status());
+                    tracing::warn!(
+                        "⚠️ Registration returned {} — may require operator approval",
+                        resp.status()
+                    );
                 }
             }
             Err(e) => {
@@ -97,7 +107,10 @@ impl ArkadeClient {
         // 4. Fetch balance from operator
         self.refresh_balance().await.ok();
 
-        tracing::info!("🔗 Wallet connected via Passport Prime: {}", &self.wallet_address[..20]);
+        tracing::info!(
+            "🔗 Wallet connected via Passport Prime: {}",
+            &self.wallet_address[..20]
+        );
         Ok(self.status())
     }
 
@@ -110,12 +123,23 @@ impl ArkadeClient {
         let base = self.arkade_url.trim_end_matches('/');
         let balance_url = format!("{}/v1/ark/balance", base);
 
-        match self.http.post(&balance_url).json(&serde_json::json!({ "public_key": pk })).send().await {
+        match self
+            .http
+            .post(&balance_url)
+            .json(&serde_json::json!({ "public_key": pk }))
+            .send()
+            .await
+        {
             Ok(resp) => {
                 if let Ok(b) = resp.json::<serde_json::Value>().await {
                     self.balance_sats = b.get("balance").and_then(|v| v.as_u64()).unwrap_or(0);
-                    self.balance_pending_sats = b.get("pending").and_then(|v| v.as_u64()).unwrap_or(0);
-                    self.num_vtxos = b.get("vtxo_count").and_then(|v| v.as_u64()).map(|c| c as u32).unwrap_or(0);
+                    self.balance_pending_sats =
+                        b.get("pending").and_then(|v| v.as_u64()).unwrap_or(0);
+                    self.num_vtxos = b
+                        .get("vtxo_count")
+                        .and_then(|v| v.as_u64())
+                        .map(|c| c as u32)
+                        .unwrap_or(0);
                 }
             }
             Err(e) => {
@@ -139,7 +163,12 @@ impl ArkadeClient {
 
     // ─── Pending signing requests (Passport picks these up) ─────────
 
-    pub fn create_signing_request(&mut self, action: &str, payload: &str, metadata: SigningMetadata) -> String {
+    pub fn create_signing_request(
+        &mut self,
+        action: &str,
+        payload: &str,
+        metadata: SigningMetadata,
+    ) -> String {
         let id = format!("oz_{:x}", rand::random::<u64>());
         self.pending_signing_requests.push(PendingSigningRequest {
             id: id.clone(),
@@ -163,7 +192,11 @@ impl ArkadeClient {
     }
 
     pub fn submit_signature(&mut self, request_id: &str, signature_hex: &str) -> AppResult<String> {
-        if let Some(req) = self.pending_signing_requests.iter_mut().find(|r| r.id == request_id) {
+        if let Some(req) = self
+            .pending_signing_requests
+            .iter_mut()
+            .find(|r| r.id == request_id)
+        {
             req.signature_hex = Some(signature_hex.to_string());
             req.status = "signed".into();
             Ok(request_id.to_string())
@@ -195,17 +228,27 @@ impl ArkadeClient {
         });
 
         let send_url = format!("{}/v1/ark/send", base);
-        let resp = self.http.post(&send_url).json(&send_body).send().await
+        let resp = self
+            .http
+            .post(&send_url)
+            .json(&send_body)
+            .send()
+            .await
             .map_err(|e| AppError::Http(e))?;
 
-        let result: serde_json::Value = resp.json().await
+        let result: serde_json::Value = resp
+            .json()
+            .await
             .map_err(|e| AppError::BadRequest(format!("Failed to parse send response: {}", e)))?;
 
         // The operator returns an unsigned partial transaction (PSBT-like)
         // This needs to be signed by the Passport
-        let unsigned_tx_hex = result.get("unsigned_tx_hex")
+        let unsigned_tx_hex = result
+            .get("unsigned_tx_hex")
             .and_then(|v| v.as_str())
-            .ok_or_else(|| AppError::BadRequest("Operator did not return unsigned transaction".into()))?;
+            .ok_or_else(|| {
+                AppError::BadRequest("Operator did not return unsigned transaction".into())
+            })?;
 
         let request_id = self.create_signing_request(
             "send_btc",
@@ -222,8 +265,14 @@ impl ArkadeClient {
     }
 
     /// Complete a send by submitting the signed transaction.
-    pub async fn complete_send(&self, request_id: &str, signature_hex: &str) -> AppResult<SendResult> {
-        let req = self.pending_signing_requests.iter()
+    pub async fn complete_send(
+        &self,
+        request_id: &str,
+        signature_hex: &str,
+    ) -> AppResult<SendResult> {
+        let req = self
+            .pending_signing_requests
+            .iter()
             .find(|r| r.id == request_id)
             .ok_or_else(|| AppError::BadRequest("Request not found".into()))?;
 
@@ -236,13 +285,23 @@ impl ArkadeClient {
             "public_key": self.passport_pubkey,
         });
 
-        let resp = self.http.post(&broadcast_url).json(&body).send().await
+        let resp = self
+            .http
+            .post(&broadcast_url)
+            .json(&body)
+            .send()
+            .await
             .map_err(|e| AppError::Http(e))?;
 
-        let result: serde_json::Value = resp.json().await
+        let result: serde_json::Value = resp
+            .json()
+            .await
             .map_err(|e| AppError::BadRequest(format!("Broadcast failed: {}", e)))?;
 
-        let txid = result.get("txid").and_then(|v| v.as_str()).unwrap_or("unknown");
+        let txid = result
+            .get("txid")
+            .and_then(|v| v.as_str())
+            .unwrap_or("unknown");
         let fee = result.get("fee_sats").and_then(|v| v.as_u64()).unwrap_or(0);
 
         Ok(SendResult {
@@ -275,13 +334,21 @@ impl ArkadeClient {
         });
 
         let swap_url = format!("{}/v1/swap/submarine", base_boltz);
-        let resp = self.http.post(&swap_url).json(&swap_body).send().await
+        let resp = self
+            .http
+            .post(&swap_url)
+            .json(&swap_body)
+            .send()
+            .await
             .map_err(|e| AppError::Http(e))?;
 
-        let swap_result: serde_json::Value = resp.json().await
+        let swap_result: serde_json::Value = resp
+            .json()
+            .await
             .map_err(|e| AppError::BadRequest(format!("Swap quote failed: {}", e)))?;
 
-        let claim_tx_hex = swap_result.get("claim_tx_hex")
+        let claim_tx_hex = swap_result
+            .get("claim_tx_hex")
             .and_then(|v| v.as_str())
             .ok_or_else(|| AppError::BadRequest("No claim transaction from Boltz".into()))?;
 
@@ -289,7 +356,10 @@ impl ArkadeClient {
             "pay_lightning",
             claim_tx_hex,
             SigningMetadata {
-                amount_sats: swap_result.get("amount").and_then(|v| v.as_u64()).unwrap_or(0),
+                amount_sats: swap_result
+                    .get("amount")
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(0),
                 destination: format!("Lightning invoice (swap)"),
                 description: format!("Pay Lightning invoice via Boltz submarine swap"),
                 fee_sats: swap_result.get("fee").and_then(|v| v.as_u64()).unwrap_or(0),
@@ -300,8 +370,14 @@ impl ArkadeClient {
     }
 
     /// Complete a Lightning payment after Passport signs.
-    pub async fn complete_lightning_payment(&self, request_id: &str, signature_hex: &str) -> AppResult<LightningPaymentResult> {
-        let req = self.pending_signing_requests.iter()
+    pub async fn complete_lightning_payment(
+        &self,
+        request_id: &str,
+        signature_hex: &str,
+    ) -> AppResult<LightningPaymentResult> {
+        let req = self
+            .pending_signing_requests
+            .iter()
             .find(|r| r.id == request_id)
             .ok_or_else(|| AppError::BadRequest("Request not found".into()))?;
 
@@ -313,15 +389,25 @@ impl ArkadeClient {
             "signed_claim_tx": signature_hex,
         });
 
-        let resp = self.http.post(&complete_url).json(&body).send().await
+        let resp = self
+            .http
+            .post(&complete_url)
+            .json(&body)
+            .send()
+            .await
             .map_err(|e| AppError::Http(e))?;
 
-        let result: serde_json::Value = resp.json().await
+        let result: serde_json::Value = resp
+            .json()
+            .await
             .map_err(|e| AppError::BadRequest(format!("Swap completion failed: {}", e)))?;
 
         Ok(LightningPaymentResult {
             swap_id: request_id.to_string(),
-            preimage: result.get("preimage").and_then(|v| v.as_str()).map(|s| s.to_string()),
+            preimage: result
+                .get("preimage")
+                .and_then(|v| v.as_str())
+                .map(|s| s.to_string()),
             amount_sats: req.metadata.amount_sats,
             fee_sats: req.metadata.fee_sats,
         })
@@ -336,7 +422,11 @@ impl ArkadeClient {
     //   4. The lockup TX needs to be signed by the Passport
     //   5. Once signed and broadcast, Boltz pays the invoice and sends
     //      on-chain funds to the user's Arkade wallet
-    pub async fn create_lightning_invoice(&mut self, amount_sats: u64, description: Option<&str>) -> AppResult<String> {
+    pub async fn create_lightning_invoice(
+        &mut self,
+        amount_sats: u64,
+        description: Option<&str>,
+    ) -> AppResult<String> {
         if !self.connected {
             return Err(AppError::BadRequest("Connect wallet first".into()));
         }
@@ -350,17 +440,26 @@ impl ArkadeClient {
         });
 
         let swap_url = format!("{}/v1/swap/reverse", base_boltz);
-        let resp = self.http.post(&swap_url).json(&swap_body).send().await
+        let resp = self
+            .http
+            .post(&swap_url)
+            .json(&swap_body)
+            .send()
+            .await
             .map_err(|e| AppError::Http(e))?;
 
-        let swap_result: serde_json::Value = resp.json().await
+        let swap_result: serde_json::Value = resp
+            .json()
+            .await
             .map_err(|e| AppError::BadRequest(format!("Reverse swap quote failed: {}", e)))?;
 
-        let lockup_tx_hex = swap_result.get("lockup_tx_hex")
+        let lockup_tx_hex = swap_result
+            .get("lockup_tx_hex")
             .and_then(|v| v.as_str())
             .ok_or_else(|| AppError::BadRequest("No lockup transaction from Boltz".into()))?;
 
-        let invoice = swap_result.get("invoice")
+        let invoice = swap_result
+            .get("invoice")
             .and_then(|v| v.as_str())
             .unwrap_or("pending");
 
@@ -376,7 +475,11 @@ impl ArkadeClient {
         );
 
         // Store the invoice reference in metadata
-        if let Some(req) = self.pending_signing_requests.iter_mut().find(|r| r.id == request_id) {
+        if let Some(req) = self
+            .pending_signing_requests
+            .iter_mut()
+            .find(|r| r.id == request_id)
+        {
             req.invoice = Some(invoice.to_string());
         }
 
@@ -384,8 +487,14 @@ impl ArkadeClient {
     }
 
     /// Complete a receive after Passport signs the lockup TX.
-    pub async fn complete_lightning_receive(&self, request_id: &str, signature_hex: &str) -> AppResult<LightningInvoiceResult> {
-        let req = self.pending_signing_requests.iter()
+    pub async fn complete_lightning_receive(
+        &self,
+        request_id: &str,
+        signature_hex: &str,
+    ) -> AppResult<LightningInvoiceResult> {
+        let req = self
+            .pending_signing_requests
+            .iter()
             .find(|r| r.id == request_id)
             .ok_or_else(|| AppError::BadRequest("Request not found".into()))?;
 
@@ -397,17 +506,28 @@ impl ArkadeClient {
             "signed_lockup_tx": signature_hex,
         });
 
-        let resp = self.http.post(&complete_url).json(&body).send().await
+        let resp = self
+            .http
+            .post(&complete_url)
+            .json(&body)
+            .send()
+            .await
             .map_err(|e| AppError::Http(e))?;
 
-        let result: serde_json::Value = resp.json().await
+        let result: serde_json::Value = resp
+            .json()
+            .await
             .map_err(|e| AppError::BadRequest(format!("Reverse swap completion failed: {}", e)))?;
 
         Ok(LightningInvoiceResult {
             invoice: req.invoice.clone().unwrap_or_default(),
             swap_id: request_id.to_string(),
             amount_sats: req.metadata.amount_sats,
-            expires_at: result.get("expires_at").and_then(|v| v.as_str()).unwrap_or("3600").to_string(),
+            expires_at: result
+                .get("expires_at")
+                .and_then(|v| v.as_str())
+                .unwrap_or("3600")
+                .to_string(),
         })
     }
 
@@ -418,7 +538,11 @@ impl ArkadeClient {
     //   2. Creates a signing request for the Passport
     //   3. Passport signs the withdrawal transaction
     //   4. Server submits to operator → funds go to on-chain address
-    pub async fn create_withdrawal(&mut self, address: &str, amount_sats: u64) -> AppResult<String> {
+    pub async fn create_withdrawal(
+        &mut self,
+        address: &str,
+        amount_sats: u64,
+    ) -> AppResult<String> {
         if !self.connected {
             return Err(AppError::BadRequest("Connect wallet first".into()));
         }
@@ -432,13 +556,21 @@ impl ArkadeClient {
         });
 
         let withdraw_url = format!("{}/v1/ark/withdraw", base);
-        let resp = self.http.post(&withdraw_url).json(&withdraw_body).send().await
+        let resp = self
+            .http
+            .post(&withdraw_url)
+            .json(&withdraw_body)
+            .send()
+            .await
             .map_err(|e| AppError::Http(e))?;
 
-        let result: serde_json::Value = resp.json().await
+        let result: serde_json::Value = resp
+            .json()
+            .await
             .map_err(|e| AppError::BadRequest(format!("Withdrawal request failed: {}", e)))?;
 
-        let unsigned_tx_hex = result.get("unsigned_tx_hex")
+        let unsigned_tx_hex = result
+            .get("unsigned_tx_hex")
             .and_then(|v| v.as_str())
             .ok_or_else(|| AppError::BadRequest("No unsigned withdrawal transaction".into()))?;
 
@@ -457,8 +589,14 @@ impl ArkadeClient {
     }
 
     /// Complete a withdrawal after Passport signs.
-    pub async fn complete_withdrawal(&self, request_id: &str, signature_hex: &str) -> AppResult<SendResult> {
-        let req = self.pending_signing_requests.iter()
+    pub async fn complete_withdrawal(
+        &self,
+        request_id: &str,
+        signature_hex: &str,
+    ) -> AppResult<SendResult> {
+        let req = self
+            .pending_signing_requests
+            .iter()
             .find(|r| r.id == request_id)
             .ok_or_else(|| AppError::BadRequest("Request not found".into()))?;
 
@@ -471,13 +609,23 @@ impl ArkadeClient {
             "public_key": self.passport_pubkey,
         });
 
-        let resp = self.http.post(&broadcast_url).json(&body).send().await
+        let resp = self
+            .http
+            .post(&broadcast_url)
+            .json(&body)
+            .send()
+            .await
             .map_err(|e| AppError::Http(e))?;
 
-        let result: serde_json::Value = resp.json().await
+        let result: serde_json::Value = resp
+            .json()
+            .await
             .map_err(|e| AppError::BadRequest(format!("Broadcast failed: {}", e)))?;
 
-        let txid = result.get("txid").and_then(|v| v.as_str()).unwrap_or("unknown");
+        let txid = result
+            .get("txid")
+            .and_then(|v| v.as_str())
+            .unwrap_or("unknown");
         let fee = result.get("fee_sats").and_then(|v| v.as_u64()).unwrap_or(0);
 
         Ok(SendResult {
