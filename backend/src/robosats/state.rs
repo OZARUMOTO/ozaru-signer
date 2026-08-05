@@ -238,41 +238,76 @@ impl TradeStore {
         status: &str,
     ) -> Result<bool, TradeStoreError> {
         let payment_hash_hex = hex::encode(payment_hash);
-        let trade_id = self.trades.values().find_map(|trade| {
-            (trade.bond_payment_hash.as_deref() == Some(payment_hash_hex.as_str())
-                || trade.escrow_payment_hash.as_deref() == Some(payment_hash_hex.as_str())
-                || trade.payment_hash.as_deref() == Some(payment_hash_hex.as_str()))
-            .then_some(trade.trade_id.clone())
+        // Route by which hash actually matched: a late bond event must never
+        // be applied with escrow semantics (and vice versa), even after the
+        // escrow intent has been recorded.
+        let matched = self.trades.values().find_map(|trade| {
+            if trade.bond_payment_hash.as_deref() == Some(payment_hash_hex.as_str()) {
+                Some((trade.trade_id.clone(), "bond".to_string()))
+            } else if trade.escrow_payment_hash.as_deref() == Some(payment_hash_hex.as_str()) {
+                Some((trade.trade_id.clone(), "escrow".to_string()))
+            } else if trade.payment_hash.as_deref() == Some(payment_hash_hex.as_str()) {
+                // Legacy intent without a kind-specific hash: fall back to the
+                // recorded payment kind.
+                Some((trade.trade_id.clone(), trade.payment_kind.clone().unwrap_or_default()))
+            } else {
+                None
+            }
         });
-        let Some(trade_id) = trade_id else {
+        let Some((trade_id, kind)) = matched else {
             return Ok(false);
         };
-        self.apply_payment_status(&trade_id, status)?;
+        self.apply_payment_status(&trade_id, &kind, status)?;
         Ok(true)
     }
 
     pub fn apply_payment_status(
         &mut self,
         trade_id: &str,
+        kind: &str,
         status: &str,
     ) -> Result<(), TradeStoreError> {
         self.update(trade_id, |trade| {
-            match trade.payment_kind.as_deref() {
-                Some("bond") => {
+            match kind {
+                "bond" => {
                     trade.bond_payment_status = Some(status.to_owned());
-                    if status == "succeeded" {
+                    // A bond is posted once its payment is locked (held as a
+                    // claimable HTLC) or has settled outright.
+                    if matches!(status, "held" | "succeeded")
+                        && trade.state == EscrowState::BondPending
+                    {
                         trade.state = EscrowState::BondPosted;
                     }
                 }
-                Some("escrow") => {
+                "escrow" => {
                     trade.escrow_payment_status = Some(status.to_owned());
-                    if status == "succeeded" {
-                        trade.state = EscrowState::HoldInvoiceAccepted;
+                    match status {
+                        // The counterparty paid the hold invoice and the HTLC is
+                        // being held: the escrow is accepted but not yet ours.
+                        "held" if trade.state == EscrowState::HoldInvoicePending => {
+                            trade.state = EscrowState::HoldInvoiceAccepted;
+                        }
+                        // We claimed the held payment with the preimage: the
+                        // escrow is settled and the trade is complete. Only from
+                        // an escrow that was actually held — a stale success
+                        // must never resurrect a canceled trade.
+                        "succeeded"
+                            if matches!(
+                                trade.state,
+                                EscrowState::HoldInvoicePending | EscrowState::HoldInvoiceAccepted
+                            ) =>
+                        {
+                            trade.state = EscrowState::Settled;
+                        }
+                        _ => {}
                     }
                 }
                 _ => {}
             }
-            if status == "failed" {
+            // A failed payment cancels the trade, but never one that already
+            // settled: the failure is terminal only when the escrow was never
+            // completed.
+            if status == "failed" && trade.state != EscrowState::Settled {
                 trade.state = EscrowState::Canceled;
             }
         })
@@ -332,9 +367,20 @@ mod tests {
         }
     }
 
+    fn unique_dir() -> std::path::PathBuf {
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        std::env::temp_dir().join(format!(
+            "ozaru-trades-{}-{nonce}",
+            std::process::id()
+        ))
+    }
+
     #[test]
     fn trade_state_machine_rejects_skips() {
-        let dir = std::env::temp_dir().join(format!("ozaru-trades-{}", std::process::id()));
+        let dir = unique_dir();
         let path = dir.join("trades.json");
         let mut store = TradeStore::open(&path).unwrap();
         store.insert(trade()).unwrap();
@@ -350,6 +396,145 @@ mod tests {
         assert_eq!(
             reopened.get("trade-1").unwrap().state,
             EscrowState::OrderCreated
+        );
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn held_bond_posts_trade_and_held_escrow_accepts_then_settles() {
+        let dir = unique_dir();
+        let path = dir.join("trades.json");
+        let mut store = TradeStore::open(&path).unwrap();
+        store.insert(trade()).unwrap();
+        store
+            .transition("trade-1", EscrowState::OrderCreated)
+            .unwrap();
+        store
+            .transition("trade-1", EscrowState::OrderTaken)
+            .unwrap();
+
+        // Bond hold invoice issued → intent recorded → pending.
+        store.record_payment_intent("trade-1", [1; 32], "bond").unwrap();
+        assert_eq!(
+            store.get("trade-1").unwrap().state,
+            EscrowState::BondPending
+        );
+        // PaymentClaimable → the bond is held → posted.
+        store.reconcile_payment(&[1; 32], "held").unwrap();
+        assert_eq!(
+            store.get("trade-1").unwrap().state,
+            EscrowState::BondPosted
+        );
+        assert_eq!(
+            store.get("trade-1").unwrap().bond_payment_status.as_deref(),
+            Some("held")
+        );
+
+        // Escrow hold invoice issued → intent recorded → pending.
+        store.record_payment_intent("trade-1", [2; 32], "escrow").unwrap();
+        assert_eq!(
+            store.get("trade-1").unwrap().state,
+            EscrowState::HoldInvoicePending
+        );
+        // PaymentClaimable → escrow accepted (held, not yet ours).
+        store.reconcile_payment(&[2; 32], "held").unwrap();
+        assert_eq!(
+            store.get("trade-1").unwrap().state,
+            EscrowState::HoldInvoiceAccepted
+        );
+        // We settle with the preimage → PaymentSuccessful → settled.
+        store.reconcile_payment(&[2; 32], "succeeded").unwrap();
+        assert_eq!(
+            store.get("trade-1").unwrap().state,
+            EscrowState::Settled
+        );
+        assert_eq!(
+            store.get("trade-1").unwrap().escrow_payment_status.as_deref(),
+            Some("succeeded")
+        );
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn late_bond_event_does_not_settle_the_escrow() {
+        let dir = unique_dir();
+        let path = dir.join("trades.json");
+        let mut store = TradeStore::open(&path).unwrap();
+        store.insert(trade()).unwrap();
+        store
+            .transition("trade-1", EscrowState::OrderCreated)
+            .unwrap();
+        store
+            .transition("trade-1", EscrowState::OrderTaken)
+            .unwrap();
+        store.record_payment_intent("trade-1", [1; 32], "bond").unwrap();
+        store.reconcile_payment(&[1; 32], "held").unwrap();
+        store
+            .record_payment_intent("trade-1", [2; 32], "escrow")
+            .unwrap();
+        assert_eq!(
+            store.get("trade-1").unwrap().state,
+            EscrowState::HoldInvoicePending
+        );
+
+        // A bond success arriving after the escrow intent is recorded must be
+        // routed to the bond — never falsely settle the escrow.
+        store.reconcile_payment(&[1; 32], "succeeded").unwrap();
+        let trade = store.get("trade-1").unwrap();
+        assert_eq!(trade.state, EscrowState::HoldInvoicePending);
+        assert_eq!(trade.bond_payment_status.as_deref(), Some("succeeded"));
+        assert_eq!(trade.escrow_payment_status, None);
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn settled_trade_is_not_cancelled_by_a_late_failure() {
+        let dir = unique_dir();
+        let path = dir.join("trades.json");
+        let mut store = TradeStore::open(&path).unwrap();
+        store.insert(trade()).unwrap();
+        store
+            .transition("trade-1", EscrowState::OrderCreated)
+            .unwrap();
+        store
+            .transition("trade-1", EscrowState::OrderTaken)
+            .unwrap();
+        store.record_payment_intent("trade-1", [1; 32], "bond").unwrap();
+        store.reconcile_payment(&[1; 32], "held").unwrap();
+        store
+            .record_payment_intent("trade-1", [2; 32], "escrow")
+            .unwrap();
+        store.reconcile_payment(&[2; 32], "held").unwrap();
+        store.reconcile_payment(&[2; 32], "succeeded").unwrap();
+        assert_eq!(store.get("trade-1").unwrap().state, EscrowState::Settled);
+
+        // A stale failure after settlement must not revert the completed trade.
+        store.reconcile_payment(&[2; 32], "failed").unwrap();
+        assert_eq!(store.get("trade-1").unwrap().state, EscrowState::Settled);
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn failed_payment_cancels_trade() {
+        let dir = unique_dir();
+        let path = dir.join("trades.json");
+        let mut store = TradeStore::open(&path).unwrap();
+        store.insert(trade()).unwrap();
+        store
+            .transition("trade-1", EscrowState::OrderCreated)
+            .unwrap();
+        store
+            .transition("trade-1", EscrowState::OrderTaken)
+            .unwrap();
+        store.record_payment_intent("trade-1", [3; 32], "bond").unwrap();
+        store.reconcile_payment(&[3; 32], "failed").unwrap();
+        assert_eq!(
+            store.get("trade-1").unwrap().state,
+            EscrowState::Canceled
+        );
+        assert_eq!(
+            store.get("trade-1").unwrap().bond_payment_status.as_deref(),
+            Some("failed")
         );
         let _ = fs::remove_dir_all(dir);
     }

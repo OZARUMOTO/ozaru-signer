@@ -75,6 +75,43 @@ Every transaction is reviewed on the Passport Prime's secure display. Amount, de
 
 ---
 
+## ⚡ Native Lightning + Hold-Invoice Escrow (Regtest-Proven)
+
+The backend now runs a **real LDK node** (via `ldk-node`) against your own
+bitcoind — no mocks, no companion. It ships a two-node regtest integration
+test that proves the full stack end-to-end on real Lightning events:
+
+- Two live LDK nodes funded on-chain, an anchor channel opened & confirmed
+- Standard BOLT11 invoice → real HTLC routing → `PaymentSuccessful`
+- **Hold-invoice escrow** (`receive_for_hash`): the counterparty pays a hold
+  invoice, the HTLC is held, a `PaymentClaimable` event durably marks it
+  `Claimable`, then we claim it with the stored preimage
+- **Crash recovery**: a node is killed and restarted from disk, pending hold
+  operations are retried, and the trade store resumes exactly where it left off
+- Fails closed — the test panics if any channel, payment, or hold step does not
+  complete on real events within its timeout
+
+### Run the two-node proof
+
+```bash
+cd backend
+cargo build --test regtest_two_node
+
+BITCOIN_RPC_HOST=127.0.0.1 BITCOIN_RPC_PORT=18443 \
+BITCOIN_RPC_USER=<user> BITCOIN_RPC_PASSWORD=<pass> \
+OZARU_RUN_REGTEST=1 cargo test --test regtest_two_node -- --ignored --nocapture
+```
+
+`test result: ok` means the channel opened, the funding tx confirmed, the
+invoice was paid, and the node restarted from disk — all against a live regtest
+bitcoind. Build gotchas solved along the way: `openssl-sys` is built vendored
+(no system OpenSSL hunt), every RPC call mirrors `bitcoin-cli` (`Connection:
+close`, exact content-length framing), and confirmation blocks are only mined
+after the funding tx actually lands in the mempool (LDK broadcasts
+asynchronously through its event loop).
+
+---
+
 ## Getting Started 🚀
 
 ### Prerequisites

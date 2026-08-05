@@ -56,6 +56,18 @@ struct InvoicePaymentRequest {
     pub kind: String,
 }
 
+#[derive(Debug, Deserialize)]
+struct HoldIssueRequest {
+    pub trade_id: String,
+    pub amount_sats: u64,
+    pub kind: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct HoldActionRequest {
+    pub trade_id: String,
+}
+
 #[derive(Debug, Serialize)]
 struct IdentityResponse<'a> {
     fingerprint: &'a str,
@@ -68,6 +80,9 @@ pub fn routes(robosats: RoboSatsState) -> Router {
         .route("/api/robosats/orders", post(order_mutation))
         .route("/api/robosats/bonds", post(pay_invoice))
         .route("/api/robosats/escrow", post(pay_invoice))
+        .route("/api/robosats/holds", post(issue_hold))
+        .route("/api/robosats/holds/settle", post(settle_hold))
+        .route("/api/robosats/holds/cancel", post(cancel_hold))
         .layer(from_fn_with_state(robosats.clone(), require_trade_token));
 
     Router::new()
@@ -345,6 +360,65 @@ async fn pay_invoice(
         })),
     )
         .into_response()
+}
+
+async fn issue_hold(
+    State(state): State<RoboSatsState>,
+    Json(request): Json<HoldIssueRequest>,
+) -> Response {
+    let mut runtime = state.lock().await;
+    if !runtime.escrow_capable().await {
+        return disabled(
+            "RoboSats hold invoice issuance requires the verified Passport channel signer and live hold runtime",
+        );
+    }
+    match runtime
+        .issue_hold_invoice(&request.trade_id, request.amount_sats, &request.kind)
+        .await
+    {
+        Ok(hold) => (StatusCode::CREATED, Json(hold)).into_response(),
+        Err(error) => unavailable(&error),
+    }
+}
+
+async fn settle_hold(
+    State(state): State<RoboSatsState>,
+    Json(request): Json<HoldActionRequest>,
+) -> Response {
+    let runtime = state.lock().await;
+    if !runtime.escrow_capable().await {
+        return disabled(
+            "RoboSats hold settlement requires the verified Passport channel signer and live hold runtime",
+        );
+    }
+    match runtime.settle_trade_payment(&request.trade_id).await {
+        Ok(()) => (
+            StatusCode::OK,
+            Json(serde_json::json!({ "status": "settling", "trade_id": request.trade_id })),
+        )
+            .into_response(),
+        Err(error) => unavailable(&error),
+    }
+}
+
+async fn cancel_hold(
+    State(state): State<RoboSatsState>,
+    Json(request): Json<HoldActionRequest>,
+) -> Response {
+    let runtime = state.lock().await;
+    if !runtime.escrow_capable().await {
+        return disabled(
+            "RoboSats hold cancellation requires the verified Passport channel signer and live hold runtime",
+        );
+    }
+    match runtime.cancel_trade_payment(&request.trade_id).await {
+        Ok(()) => (
+            StatusCode::OK,
+            Json(serde_json::json!({ "status": "canceling", "trade_id": request.trade_id })),
+        )
+            .into_response(),
+        Err(error) => unavailable(&error),
+    }
 }
 
 async fn get_trade(State(state): State<RoboSatsState>, Path(trade_id): Path<String>) -> Response {

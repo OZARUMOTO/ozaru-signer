@@ -364,6 +364,40 @@ impl NativeLightning {
             }
         }
     }
+
+    /// Claim a held payment with its stored preimage, releasing the escrow
+    /// funds to us. The resulting `PaymentSuccessful` event is reconciled onto
+    /// the matching RoboSats trade by the event loop.
+    pub async fn settle_hold(&self, payment_hash: [u8; 32]) -> Result<(), String> {
+        let node = self
+            .node
+            .as_ref()
+            .ok_or_else(|| self.status().reason.clone())?;
+        let holds = self
+            .live_holds
+            .as_ref()
+            .ok_or_else(|| "live hold runtime is disabled".to_string())?;
+        hold::settle(node, holds, PaymentHash(payment_hash))
+            .await
+            .map_err(|error| error.to_string())
+    }
+
+    /// Fail a held payment back to the payer, releasing the escrow hold. The
+    /// resulting `PaymentFailed` event is reconciled onto the matching
+    /// RoboSats trade by the event loop.
+    pub async fn cancel_hold(&self, payment_hash: [u8; 32]) -> Result<(), String> {
+        let node = self
+            .node
+            .as_ref()
+            .ok_or_else(|| self.status().reason.clone())?;
+        let holds = self
+            .live_holds
+            .as_ref()
+            .ok_or_else(|| "live hold runtime is disabled".to_string())?;
+        hold::cancel(node, holds, PaymentHash(payment_hash))
+            .await
+            .map_err(|error| error.to_string())
+    }
 }
 
 #[cfg(test)]

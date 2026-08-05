@@ -111,6 +111,7 @@ pub type LiveHoldState = Arc<Mutex<LiveHoldRuntime>>;
 pub enum PaymentEventKind {
     Successful,
     Failed,
+    Claimable,
 }
 
 #[derive(Debug)]
@@ -410,12 +411,43 @@ pub async fn run_event_loop(
                 claimable_amount_msat,
                 claim_deadline,
                 ..
-            } => match holds.as_ref() {
-                Some(holds) => {
-                    let mut runtime = holds.lock().await;
-                    if let Err(error) =
-                        runtime.mark_claimable(&payment_hash, claimable_amount_msat, claim_deadline)
-                    {
+            } => {
+                let persisted = match holds.as_ref() {
+                    Some(holds) => {
+                        let mut runtime = holds.lock().await;
+                        runtime.mark_claimable(
+                            &payment_hash,
+                            claimable_amount_msat,
+                            claim_deadline,
+                        )
+                    }
+                    None => Err(LiveHoldError::NotFound),
+                };
+                match persisted {
+                    Ok(()) => {
+                        // The HTLC is held and the hold state is durably
+                        // persisted. Reflect it on any matching RoboSats trade
+                        // (bond posted / escrow accepted) before acknowledging.
+                        acknowledge_payment_event(
+                            &reconciler,
+                            payment_hash.0,
+                            PaymentEventKind::Claimable,
+                        )
+                        .await
+                    }
+                    Err(LiveHoldError::NotFound) => {
+                        // NotFound means this node does not own the hold;
+                        // fail it back and acknowledge the event.
+                        if let Err(error) = node.bolt11_payment().fail_for_hash(payment_hash) {
+                            tracing::error!(
+                                "could not fail unknown claimable {payment_hash:?}: {error:?}"
+                            );
+                            Err(format!("could not fail unknown claimable: {error:?}"))
+                        } else {
+                            Ok(())
+                        }
+                    }
+                    Err(error) => {
                         tracing::error!(
                             "could not persist claimable hold {payment_hash:?}: {error}"
                         );
@@ -425,33 +457,14 @@ pub async fn run_event_loop(
                                 "could not fail unpersisted claimable {payment_hash:?}: {fail_error:?}"
                             );
                             Err(format!("could not fail claimable: {fail_error:?}"))
-                        } else if matches!(error, LiveHoldError::NotFound) {
-                            // NotFound means this node does not own the hold;
-                            // it is safe to fail and acknowledge that event.
-                            Ok(())
                         } else {
                             // A store/filesystem error is different: stop
                             // before acknowledging so LDK can redeliver it.
                             Err(error.to_string())
                         }
-                    } else {
-                        Ok(())
                     }
                 }
-                None => {
-                    // Unknown claimables cannot be safely settled by this
-                    // runtime. Fail this payment, acknowledge the event, and
-                    // continue consuming unrelated Lightning events.
-                    if let Err(error) = node.bolt11_payment().fail_for_hash(payment_hash) {
-                        tracing::error!(
-                            "could not fail unknown claimable {payment_hash:?}: {error:?}"
-                        );
-                        Err(format!("could not fail unknown claimable: {error:?}"))
-                    } else {
-                        Ok(())
-                    }
-                }
-            },
+            }
             Event::PaymentSuccessful { payment_hash, .. } => {
                 acknowledge_payment_event(&reconciler, payment_hash.0, PaymentEventKind::Successful)
                     .await
