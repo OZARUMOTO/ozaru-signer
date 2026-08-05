@@ -28,6 +28,13 @@ reqwest = { version = "0.12", features = ["json"] }
 ldk-node = "0.7.0"
 lightning = "0.2.0"
 
+# Force a self-contained OpenSSL build. ldk-node pulls reqwest/esplora which
+# default to native-tls/openssl-sys; without this, builds inside the KeyOS nix
+# shell fail because openssl-sys cannot discover the system OpenSSL. Vendored
+# compiles its own copy (perl/make/cc only — already present) and is identical
+# on every host.
+openssl-sys = { version = "0.9", features = ["vendored"] }
+
 # Crypto
 sha2 = "0.10"
 hex = "0.4"
