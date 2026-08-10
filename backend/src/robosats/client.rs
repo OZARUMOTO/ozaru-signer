@@ -1,5 +1,5 @@
 use crate::robosats::auth::{RobotAuth, RobotAuthError};
-use reqwest::{Client, StatusCode};
+use reqwest::{Client, Proxy, StatusCode};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use thiserror::Error;
@@ -129,9 +129,20 @@ impl RoboSatsClient {
         if !(base_url.starts_with("https://") || base_url.starts_with("http://")) {
             return Err(RoboSatsClientError::InvalidUrl);
         }
+        let mut builder = Client::builder();
+        if let Ok(proxy) = std::env::var("ROBOSATS_SOCKS_PROXY") {
+            if !proxy.is_empty() {
+                builder = builder.proxy(
+                    Proxy::all(&proxy).map_err(|_| RoboSatsClientError::InvalidUrl)?,
+                );
+            }
+        }
+        let http = builder
+            .build()
+            .map_err(|e| RoboSatsClientError::Http(e))?;
         Ok(Self {
+            http,
             base_url,
-            http: Client::new(),
             auth,
             allow_mutations,
         })

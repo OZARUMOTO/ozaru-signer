@@ -72,6 +72,8 @@ struct HoldActionRequest {
 struct IdentityResponse<'a> {
     fingerprint: &'a str,
     public_key: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    coordinator_base_url: Option<&'a str>,
 }
 
 pub fn routes(robosats: RoboSatsState) -> Router {
@@ -166,6 +168,7 @@ async fn identity(State(state): State<RoboSatsState>) -> Response {
             Json(IdentityResponse {
                 fingerprint: &identity.fingerprint,
                 public_key: identity.public_key(),
+                coordinator_base_url: Some(runtime.coordinator_url.as_str()),
             }),
         )
             .into_response(),

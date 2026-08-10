@@ -1,97 +1,120 @@
 # ⚡ OZARU SIGNER
 
-**Self-custodial Bitcoin spending. Your Passport Prime holds the keys. Arkade handles the transactions.**
+**Self-custodial Bitcoin control plane. Keys stay on your Passport Prime. The server relays signed envelopes — never your seed.**
 
 [![Rust](https://img.shields.io/badge/Rust-1.70%2B-orange)](https://rustup.rs)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 ---
 
-## The Problem
+## What This Is
 
-Bitcoin is great until you want to **spend** it.
-
-- Custodial services can freeze your funds
-- Running your own Lightning node is complex
-- Visa debit cards require an LLC and KYC
-- You have to trust someone with your keys
-
-## The Solution: OZARU SIGNER
-
-A **full-stack self-custodial Bitcoin spending app** where:
-
-| Component | What It Does | Trust Model |
-|-----------|-------------|-------------|
-| **Passport Prime** | Stores your seed in the secure element. Signs transactions. Your keys never leave. | ✅ Zero trust |
-| **OZARU Backend** | Creates unsigned transactions, relays them to your Passport for approval, submits signed transactions to the Arkade operator | ✅ No keys stored |
-| **Arkade Operator** | Bitcoin L2 — instant settlement, no channel management | ✅ Self-custodial unilateral exit |
-| **Boltz Swaps** | Bridge between Arkade and Lightning Network | ✅ Non-custodial swaps |
+OZARU SIGNER is a **backend control plane** for your Bitcoin hardware wallet. It gives you a single dashboard that shows, in real time, the health of your signing stack and the **live RoboSats peer-to-peer market** — fetched over Tor directly from the coordinator.
 
 ```
-                    ┌──────────────┐
-                    │  PASSPORT    │
-                    │  PRIME       │  ← SEED HERE (never leaves)
-                    │  (Secure El) │
-                    └──────┬───────┘
-                           │ BLE / QR
-                    ┌──────┴───────┐
-                    │  OZARU       │  ← Public key only
-                    │  SIGNER      │  → Creates unsigned TXs
-                    │  BACKEND     │  ← Receives signatures
-                    └──────┬───────┘
-                           │ REST API
-                    ┌──────┴───────┐
-                    │  ARKADE      │  → Bitcoin L1
-                    │  OPERATOR    │  → Lightning (via Boltz)
-                    └──────────────┘
+Passport Prime (keys, signing)   →   OZARU SIGNER backend   →   Tor (SOCKS5h)   →   RoboSats coordinator
+                                              │  ── Live orderbook (real offers, every 30s)
+                                              │  ── PGP robot identity + capabilities
+                                              └──  Native LDK node (hold-invoice escrow)
 ```
+
+The server never holds your seed. It holds a public PGP robot identity, relays signed envelopes, and keeps a durable local trade store.
+
+---
+
+## Dashboard
+
+![OZARU SIGNER live dashboard](media/dashboard-live.png)
+
+The dashboard is a modern, self-updating control plane (auto-refresh every 30s):
+
+- **Backend** — `ONLINE`/`OFFLINE`, version, legacy-route status
+- **Orderbook** — live seller/buyer offers straight from the coordinator over Tor, with per-order amount, rate (in the order's own currency), premium, and payment method
+- **Lightning (LDK)** — native node status, network, persistence health
+- **Trade Ready** — fail-closed capability summary with the exact reason if not ready
+- **RoboSats Identity** — PGP fingerprint of the local robot identity, coordinator URL, and a capability matrix (`coordinator_client`, `pgp_identity`, `orderbook_read`, `order_create_take`, `lightning_bonds`, `hold_invoice_escrow`, `onchain_payout`, `persistence_healthy`, `runtime_ready`)
+- **System Detail** — LDK backend, hold-invoice support, channel signer, robosats readiness
+
+![Live orderbook detail](media/orderbook-detail.png)
 
 ---
 
 ## Features ✨
 
-### 🖥️ Arcade Dashboard
-![Dashboard](screenshots/dashboard.png)
+### 🌐 Live RoboSats integration over Tor
+- Real **orderbook reads** from a RoboSats coordinator via a Tor SOCKS proxy — the onion is resolved *by Tor* (`socks5h`), never by your DNS.
+- **PGP robot identity** generated locally, encrypted at rest, exposed only as a fingerprint.
+- **Capability gates** are fail-closed: read access works out of the box; live order/bond/escrow *mutations* stay locked until a verified Passport Quantum-Link channel signer is connected and `OZARU_ROBOSATS_MUTATIONS_ENABLED=1` is set.
+- Durable local **trade store** (`robosats-trades.json`, encrypted token `robosats-token.enc`) that survives restarts.
 
-Black arcade aesthetic with Press Start 2P pixel font. CRT scan line overlay. White text on black background. All wallet actions disabled until your Passport is connected.
+### ⚡ Native Lightning + Hold-Invoice Escrow (regtest-proven)
+The backend runs a **real LDK node** (via `ldk-node`) against your own bitcoind — no mocks. A two-node regtest integration test proves the full stack end-to-end on real Lightning events:
 
-### 🔗 Connect Your Passport Prime
-![Connect Passport](screenshots/connect-passport.png)
+- Two live LDK nodes funded on-chain, anchor channel opened & confirmed
+- Standard BOLT11 invoice → real HTLC routing → `PaymentSuccessful`
+- **Hold-invoice escrow** (`receive_for_hash`): the counterparty pays a hold invoice, the HTLC is held, a `PaymentClaimable` event durably marks it `Claimable`, then we claim it with the stored preimage
+- **Crash recovery**: a node is killed and restarted from disk, pending hold operations are retried, and the trade store resumes where it left off
+- Fails closed — the test panics if any channel, payment, or hold step does not complete on real events
 
-Enter your Passport Prime public key. The seed never leaves the device — only the public key is shared with the server and registered with the Arkade operator.
-
-### → Send / Pay / Receive / Withdraw
-![Send BTC](screenshots/send-btc.png)
-
-Every transaction is reviewed on the Passport Prime's secure display. Amount, destination, and fee are shown. You approve or reject on-device. The signature is relayed back to the server and the transaction is broadcast.
-
-### 💳 Get a Card — Spend Bitcoin Everywhere
-| Provider | What It Is | Lightning? |
-|----------|-----------|------------|
-| [2Fiat](https://2fiat.com) | Virtual Mastercard — BTC/Lightning, no KYC | ✅ |
-| [Stealths](https://stealths.net) | Prepaid Visa/Mastercard privacy market | ✅ |
-| [Bitrefill](https://bitrefill.com) | Gift cards for 1000+ brands | ✅ |
-| [Coinsbee](https://coinsbee.com) | Gift cards for 1000+ brands | ✅ |
+### 🔐 Fail-closed security
+- Mutations are gated by `OZARU_API_TOKEN` (Bearer) on every protected route
+- PGP identity and hold preimages encrypted at rest with dedicated keys
+- Legacy Arkade/Boltz routes **disabled by default** (`OZARU_LEGACY_ROUTES_ENABLED=0`) during migration
+- Native Lightning stays `operational=false` until `BITCOIN_RPC_USER`/`BITCOIN_RPC_PASSWORD` are provided
+- Mainnet Lightning requires an **explicit** second opt-in
 
 ---
 
-## ⚡ Native Lightning + Hold-Invoice Escrow (Regtest-Proven)
+## Getting Started 🚀
 
-The backend now runs a **real LDK node** (via `ldk-node`) against your own
-bitcoind — no mocks, no companion. It ships a two-node regtest integration
-test that proves the full stack end-to-end on real Lightning events:
+### Prerequisites
+- **Rust 1.70+**
+- **Tor** running locally on `127.0.0.1:9050` (for coordinator reads)
 
-- Two live LDK nodes funded on-chain, an anchor channel opened & confirmed
-- Standard BOLT11 invoice → real HTLC routing → `PaymentSuccessful`
-- **Hold-invoice escrow** (`receive_for_hash`): the counterparty pays a hold
-  invoice, the HTLC is held, a `PaymentClaimable` event durably marks it
-  `Claimable`, then we claim it with the stored preimage
-- **Crash recovery**: a node is killed and restarted from disk, pending hold
-  operations are retried, and the trade store resumes exactly where it left off
-- Fails closed — the test panics if any channel, payment, or hold step does not
-  complete on real events within its timeout
+### 1. Run the backend
 
-### Run the two-node proof
+```bash
+cd backend
+
+# RoboSats coordinator over Tor (default coordinator: https://api.robosats.com)
+export ROBOSATS_SOCKS_PROXY="socks5h://127.0.0.1:9050"          # onion resolved by Tor
+export ROBOSATS_COORDINATOR_URL="https://api.robosats.com"      # or any federated coordinator
+
+# PGP robot identity — generated on first boot if unset
+export OZARU_ROBOSATS_IDENTITY_KEY="$(openssl rand -hex 32)"
+
+cargo run
+```
+
+The server starts at **`http://127.0.0.1:3000`** (`OZARU_HOST`/`OZARU_PORT` to override).
+
+### 2. Open the dashboard
+
+Navigate to **http://localhost:3000** — you'll see the live control plane above.
+
+### 3. Optional: enable trade mutations
+
+Mutations (take order, bond, hold escrow, payout) are **locked by default**:
+
+```bash
+export OZARU_API_TOKEN="$(openssl rand -hex 32)"     # Bearer token for protected routes
+export OZARU_ROBOSATS_MUTATIONS_ENABLED="1"          # explicit opt-in
+# ...and connect a verified Passport Quantum-Link channel signer
+```
+
+### 4. Optional: native Lightning
+
+```bash
+export BITCOIN_RPC_HOST=127.0.0.1
+export BITCOIN_RPC_PORT=18443
+export BITCOIN_RPC_USER=<user>
+export BITCOIN_RPC_PASSWORD=<pass>
+export OZARU_LIGHTNING_ENABLED=1
+export OZARU_LIGHTNING_HOLD_ENABLED=1                # custom-hash hold invoices
+export OZARU_LIGHTNING_HOLD_KEY="$(openssl rand -hex 32)"
+```
+
+### Run the two-node regtest proof
 
 ```bash
 cd backend
@@ -112,152 +135,95 @@ asynchronously through its event loop).
 
 ---
 
-## Getting Started 🚀
+## Configuration Reference
 
-### Prerequisites
-
-- **Rust 1.70+** — `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh`
-- **Passport Prime** (hardware) — for on-device signing
-- **Arkade Operator** — defaults to public Arkade mainnet
-
-### 1. Run the Backend
-
-```bash
-cd ozaru-signer-backend/backend
-
-# Optional: configure custom Arkade operator
-export ARKADE_SERVER_URL="https://ark.arkade.com"
-export BOLTZ_URL="https://boltz.arkade.com"
-
-cargo run
-```
-
-The server starts at **`http://0.0.0.0:3000`**.
-
-### 2. Open the Dashboard
-
-Navigate to **http://localhost:3000** in your browser. You'll see the OZARU SIGNER dashboard.
-
-### 3. Connect Your Passport Prime
-
-1. On your Passport Prime, open the **OZARU SIGNER** app
-2. Go to **Settings → Export Public Key**
-3. Scan the QR or copy the public key
-4. Paste it into the dashboard and click **Connect**
-
-### 4. Send, Receive, Spend
-
-With your Passport connected:
-- **Send BTC** — Enter address + amount → sign on Passport
-- **Pay Invoice** — Paste Lightning invoice → sign on Passport
-- **Receive** — Enter amount → sign lockup TX on Passport
-- **Withdraw** — Enter BTC address → sign exit TX on Passport
-
-Every transaction is reviewed on your device's secure display before signing.
-
----
-
-## Building the Passport App 📱
-
-The Passport Prime app is in `passport-app/`. It's a KeyOS Rust application.
-
-```bash
-cd passport-app
-
-# Requires Foundation SDK
-foundation develop
-foundation build
-foundation sim        # Run in software simulator
-foundation sideload   # Deploy to hardware
-```
-
-### First Boot Flow
-
-1. Generates a **BIP39 24-word seed** in the secure element
-2. Derives the Arkade public key from the seed
-3. Shows the seed phrase **once** on the secure display
-4. User confirms backup → seed cleared from memory
-5. **Public key** is the only thing exported (for server registration)
-6. Unsigned transactions arrive via BLE or QR
-7. User reviews on secure display → Approve or Reject
-8. Signed transaction is relayed back to the server
+| Env var | Default | Purpose |
+|---|---|---|
+| `OZARU_HOST` | `127.0.0.1` | Bind address (use `0.0.0.0` for LAN) |
+| `OZARU_PORT` | `3000` | Bind port |
+| `ROBOSATS_COORDINATOR_URL` | `https://api.robosats.com` | Coordinator base URL |
+| `ROBOSATS_SOCKS_PROXY` | — | Tor SOCKS proxy, e.g. `socks5h://127.0.0.1:9050` (remote DNS) |
+| `OZARU_ROBOSATS_ENABLED` | `true` | RoboSats read integration |
+| `OZARU_ROBOSATS_IDENTITY_KEY` | — | Encrypts the local PGP robot key at rest |
+| `OZARU_ROBOSATS_MUTATIONS_ENABLED` | `false` | Opt-in for coordinator order mutations |
+| `OZARU_API_TOKEN` | — | Bearer token for protected mutation routes |
+| `OZARU_LIGHTNING_ENABLED` | `false` | Start the native LDK runtime |
+| `OZARU_LIGHTNING_NETWORK` | `regtest` | `regtest` is the only safe default |
+| `OZARU_LIGHTNING_MAINNET_ALLOWED` | `false` | Second opt-in before mainnet can be selected |
+| `OZARU_LIGHTNING_HOLD_ENABLED` | `false` | Real custom-hash hold invoices (regtest-only until reviewed) |
+| `OZARU_LIGHTNING_HOLD_KEY` | — | Encrypts hold-invoice preimages at rest |
+| `OZARU_LIGHTNING_DATA_DIR` | `.ldk-data` | LDK state + encrypted keys + trade store |
+| `BITCOIN_RPC_HOST` / `_PORT` | `127.0.0.1` / `18443` | Bitcoin Core RPC for ldk-node |
+| `BITCOIN_RPC_USER` / `_PASSWORD` | — | Absent → native Lightning stays disabled |
+| `OZARU_LEGACY_ROUTES_ENABLED` | `false` | Re-enable legacy Arkade/Boltz routes |
+| `OZARU_PASSPORT_QUANTUM_LINK_ENABLED` | `false` | Quantum-Link transport adapter (fail-closed until verified Passport) |
 
 ---
 
 ## API Reference
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/` | Dashboard HTML |
-| GET | `/health` | Server health check |
-| GET | `/api/providers` | Spending provider list |
-| GET | `/api/arkade/status` | Wallet status + balance |
-| POST | `/api/arkade/connect` | Connect Passport Prime |
-| POST | `/api/arkade/send` | Create unsigned send TX |
-| POST | `/api/arkade/pay-invoice` | Create Lightning swap |
-| POST | `/api/arkade/create-invoice` | Create receive invoice |
-| POST | `/api/arkade/withdraw` | Create unsigned withdrawal |
-| GET | `/api/arkade/pending-requests` | Pending Passport signatures |
-| POST | `/api/arkade/submit-signature` | Submit Passport signature |
-| GET | `/api/arkade/transaction-history` | Transaction history |
+| Method | Endpoint | Auth | Description |
+|---|---|---|---|
+| GET | `/` | — | Dashboard HTML |
+| GET | `/health` | — | Health + version + legacy-route flag |
+| GET | `/health/lightning` | — | Native LDK status detail |
+| GET | `/api/providers` | — | Provider note (list lives in the frontend) |
+| GET | `/api/robosats/capabilities` | — | Fail-closed capability matrix + reason |
+| GET | `/api/robosats/identity` | — | PGP fingerprint + public key + coordinator URL |
+| GET | `/api/robosats/orderbook` | — | Live coordinator orderbook (asks/bids or federation array) |
+| GET | `/api/robosats/trades/{trade_id}` | — | Trade detail |
+| POST | `/api/robosats/trades` | Bearer | Create trade |
+| POST | `/api/robosats/orders` | Bearer | Order mutation (take/cancel) |
+| POST | `/api/robosats/bonds` | Bearer | Pay bond |
+| POST | `/api/robosats/escrow` | Bearer | Pay escrow |
+| POST | `/api/robosats/holds` | Bearer | Issue hold invoice |
+| POST | `/api/robosats/holds/settle` | Bearer | Settle hold |
+| POST | `/api/robosats/holds/cancel` | Bearer | Cancel hold |
+| POST | `/api/lightning/hold` | Bearer | Native hold invoice |
+| GET | `/api/lightning/holds` | Bearer | Native hold state |
+| POST | `/api/lightning/pay` | Bearer | Pay invoice |
+| GET | `/api/lightning/payments` | Bearer | Payment history |
+
+*Legacy Arkade routes (`/api/arkade/*`) exist behind `OZARU_LEGACY_ROUTES_ENABLED=1` during migration.*
 
 ---
 
-## Architecture Deep Dive
-
-### How It Works
-
-1. **Passport Prime** generates a BIP39 seed on first boot and stores it in the secure element. The seed **never** leaves the device.
-2. The **public key** is exported to the OZARU backend, which registers it with the Arkade operator.
-3. When you want to send Bitcoin, the backend builds an **unsigned transaction** and creates a signing request.
-4. The Passport Prime **polls** (or receives via BLE) the pending requests.
-5. The user **reviews** the transaction details on the Passport's secure display — amount, destination, fee.
-6. The user **approves** → the secure element signs → the signature is sent back.
-7. The backend **broadcasts** the signed transaction to the Arkade operator.
-8. The operator settles on Bitcoin L1 or routes through Lightning via Boltz.
-
-### Wallet Persistence
-
-Your wallet is your **Passport Prime**. If the server is wiped:
-1. The seed is safe in your Passport's secure element
-2. Re-connect your Passport to any OZARU server
-3. The same public key is derived → your wallet is recovered
-4. No seed backup needed (beyond the 24 words shown on first boot)
-
-### Security Model
+## Security Model
 
 | Concern | How We Handle It |
-|---------|-----------------|
-| Key theft | Seed stored in Passport's secure element (hardware isolation) |
-| Server compromise | Server has public key only — can't steal funds |
-| Transaction integrity | Every TX reviewed on secure display before signing |
-| Censorship | Unilateral exit from Arkade to L1 at any time |
-| Freezes | No custodian — only you can move your funds |
+|---|---|
+| Key theft | Seed lives only in the Passport secure element; server has no key material |
+| Identity | Local PGP robot key encrypted at rest with `OZARU_ROBOSATS_IDENTITY_KEY` |
+| Server compromise | Protected mutation routes require `OZARU_API_TOKEN`; read-only by default |
+| Network privacy | Coordinator traffic goes over Tor with **remote** DNS (`socks5h`) — your resolver never sees `.onion` |
+| Transaction integrity | Every signed envelope originates on the device's secure display |
+| Mutations | Fail-closed until a verified Passport channel signer is connected |
+| Malleability | Legacy Arkade/Boltz routes disabled by default during migration |
 
 ---
 
 ## Tech Stack
 
 - **Backend**: Rust + Axum + tokio
-- **Frontend**: Vanilla HTML/CSS/JS (e-ink style, black & white)
-- **Hardware**: Foundation Passport Prime (KeyOS SDK + Slint UI)
-- **L2**: ArkadeOS (Ark protocol)
-- **Swaps**: Boltz (submarine & reverse)
-- **Communication**: BLE + QR (air-gapped mode)
+- **Frontend**: Vanilla HTML/CSS/JS (dark control-plane theme, no build step)
+- **Lightning**: `ldk-node` hold-invoice escrow (regtest-proven)
+- **P2P**: RoboSats coordinator protocol over Tor (SOCKS5h)
+- **Hardware**: Foundation Passport Prime (Quantum-Link channel signer)
+- **Storage**: Encrypted-at-rest keys + durable trade store in `OZARU_LIGHTNING_DATA_DIR`
 
 ---
 
 ## Roadmap
 
-- [x] Passport Prime key generation & storage
-- [x] Arkade L2 integration (send, receive, swap)
-- [x] Lightning send via Boltz submarine swaps
-- [x] Lightning receive via Boltz reverse swaps
-- [x] Air-gapped QR signing mode
-- [x] BLE real-time signing requests
-- [ ] Visa debit card (via Lightspark — requires LLC)
-- [ ] Mobile app (React Native)
-- [ ] Hardware Passport bundle
+- [x] Live control-plane dashboard (auto-refresh)
+- [x] RoboSats orderbook reads over Tor
+- [x] PGP robot identity, encrypted at rest
+- [x] Capability matrix with fail-closed gating
+- [x] Native LDK hold-invoice escrow (regtest-proven, crash recovery)
+- [x] Tor SOCKS5h support for `.onion` coordinator access
+- [ ] Passport Quantum-Link channel signer integration
+- [ ] Coordinator order mutations (take/bond/escrow) behind verified signer
+- [ ] On-chain payout settlement
 
 ---
 

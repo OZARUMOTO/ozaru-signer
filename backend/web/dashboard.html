@@ -3,1144 +3,502 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>OZARU SIGNER</title>
-<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+<title>OZARU SIGNER — Control Plane</title>
 <style>
-  @font-face {
-    font-family: 'Arcade';
-    src: local('Press Start 2P');
-  }
-
   :root {
-    --bg: #000;
-    --card: #0a0a0a;
-    --border: #fff;
-    --text: #fff;
-    --muted: #666;
-    --dim: #444;
-    --glow: #fff;
+    --bg: #0b0e14;
+    --bg-soft: #11151f;
+    --card: #151a26;
+    --card-2: #1a2130;
+    --border: #242d3f;
+    --border-soft: #1d2434;
+    --text: #e8ecf4;
+    --muted: #8b94a7;
+    --dim: #5a6377;
+    --accent: #f7931a;      /* bitcoin orange */
+    --accent-soft: rgba(247, 147, 26, 0.12);
+    --green: #2dd4a7;
+    --green-soft: rgba(45, 212, 167, 0.12);
+    --red: #f05252;
+    --red-soft: rgba(240, 82, 82, 0.12);
+    --amber: #f5b944;
+    --amber-soft: rgba(245, 185, 68, 0.12);
+    --blue: #5b8def;
+    --blue-soft: rgba(91, 141, 239, 0.12);
+    --mono: "SF Mono", "JetBrains Mono", "Menlo", "Consolas", monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
   }
 
   * { margin: 0; padding: 0; box-sizing: border-box; }
 
   body {
-    font-family: 'Press Start 2P', monospace;
-    background: var(--bg);
+    font-family: var(--sans);
+    background:
+      radial-gradient(1000px 500px at 85% -10%, rgba(247,147,26,0.06), transparent 60%),
+      radial-gradient(900px 500px at 0% 110%, rgba(91,141,239,0.05), transparent 60%),
+      var(--bg);
     color: var(--text);
     min-height: 100vh;
-    line-height: 1.6;
-    font-size: 10px;
-    image-rendering: pixelated;
+    line-height: 1.5;
   }
 
-  /* CRT scan line overlay */
-  body::after {
-    content: '';
-    position: fixed;
-    inset: 0;
-    background: repeating-linear-gradient(
-      0deg,
-      transparent,
-      transparent 2px,
-      rgba(255,255,255,0.015) 2px,
-      rgba(255,255,255,0.015) 4px
-    );
-    pointer-events: none;
-    z-index: 9999;
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 28px 24px 80px; }
+
+  /* ── Header ── */
+  header.top {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 16px; padding-bottom: 22px; border-bottom: 1px solid var(--border);
+    margin-bottom: 24px; flex-wrap: wrap;
   }
-
-  header {
-    padding: 1rem 1.5rem;
-    border-bottom: 3px solid var(--border);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 8px;
+  .brand { display: flex; align-items: center; gap: 14px; }
+  .brand-mark {
+    width: 44px; height: 44px; border-radius: 12px;
+    background: linear-gradient(135deg, var(--accent), #d97b0f);
+    display: grid; place-items: center;
+    font-weight: 800; font-size: 20px; color: #0b0e14;
+    box-shadow: 0 6px 22px rgba(247,147,26,0.35);
   }
+  .brand h1 { font-size: 20px; letter-spacing: 0.5px; font-weight: 700; }
+  .brand .sub { font-size: 12px; color: var(--muted); letter-spacing: 2.5px; text-transform: uppercase; margin-top: 2px; }
+  .top-right { display: flex; align-items: center; gap: 14px; }
+  .version { font-family: var(--mono); font-size: 12px; color: var(--muted); background: var(--card); border: 1px solid var(--border); padding: 6px 12px; border-radius: 8px; }
+  .refresh-pill { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); font-family: var(--mono); }
+  .refresh-pill .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); animation: pulse 2s infinite; }
+  .refresh-pill .dot.err { background: var(--red); }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.35; } }
 
-  .logo {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    font-size: 14px;
-    font-weight: 400;
-    letter-spacing: 2px;
-    text-transform: uppercase;
+  /* ── Status grid ── */
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 24px; }
+  @media (max-width: 900px) { .grid { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 520px) { .grid { grid-template-columns: 1fr; } }
+
+  .stat {
+    background: linear-gradient(180deg, var(--card), var(--bg-soft));
+    border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px;
+    position: relative; overflow: hidden;
   }
-
-  .logo-icon {
-    width: 36px;
-    height: 36px;
-    border: 3px solid var(--border);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 14px;
+  .stat::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: var(--accent); opacity: 0.55; }
+  .stat.green::before { background: var(--green); }
+  .stat.red::before { background: var(--red); }
+  .stat.amber::before { background: var(--amber); }
+  .stat .label { font-size: 11px; letter-spacing: 1.6px; text-transform: uppercase; color: var(--dim); margin-bottom: 8px; }
+  .stat .value { font-size: 26px; font-weight: 700; font-family: var(--mono); letter-spacing: -0.5px; }
+  .stat .value small { font-size: 13px; color: var(--muted); font-weight: 500; }
+  .stat .hint { font-size: 11.5px; color: var(--muted); margin-top: 6px; font-family: var(--mono); }
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 11px; font-weight: 600; letter-spacing: 0.4px;
+    padding: 3px 10px; border-radius: 20px; margin-top: 8px;
   }
+  .pill.green { background: var(--green-soft); color: var(--green); }
+  .pill.red { background: var(--red-soft); color: var(--red); }
+  .pill.amber { background: var(--amber-soft); color: var(--amber); }
+  .pill.blue { background: var(--blue-soft); color: var(--blue); }
 
-  .subtitle {
-    font-size: 7px;
-    color: var(--muted);
-    letter-spacing: 3px;
-    text-transform: uppercase;
+  /* ── Panels ── */
+  .panel {
+    background: linear-gradient(180deg, var(--card), var(--bg-soft));
+    border: 1px solid var(--border); border-radius: 14px;
+    margin-bottom: 24px; overflow: hidden;
   }
-
-  .hero {
-    padding: 1.5rem 1rem 1rem;
-    text-align: center;
-    max-width: 640px;
-    margin: 0 auto;
-    border-bottom: 2px solid #333;
+  .panel-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 20px; border-bottom: 1px solid var(--border-soft);
   }
+  .panel-head h2 { font-size: 14px; font-weight: 700; letter-spacing: 0.6px; display: flex; align-items: center; gap: 10px; }
+  .panel-head h2 .ico { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; font-size: 13px; }
+  .panel-head .hint { font-size: 11.5px; color: var(--dim); font-family: var(--mono); }
+  .panel-body { padding: 18px 20px; }
 
-  .hero h1 {
-    font-size: 16px;
-    letter-spacing: 2px;
-    line-height: 1.4;
-    text-transform: uppercase;
+  /* ── Identity ── */
+  .identity-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  @media (max-width: 760px) { .identity-grid { grid-template-columns: 1fr; } }
+  .id-field { margin-bottom: 14px; }
+  .id-field .lab { font-size: 10.5px; letter-spacing: 1.4px; text-transform: uppercase; color: var(--dim); margin-bottom: 5px; }
+  .id-field .val { font-family: var(--mono); font-size: 13px; color: var(--text); background: var(--card-2); border: 1px solid var(--border-soft); border-radius: 8px; padding: 9px 12px; word-break: break-all; }
+  .id-field .val.orange { color: var(--accent); }
+
+  .caps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  @media (max-width: 640px) { .caps { grid-template-columns: repeat(2, 1fr); } }
+  .cap {
+    display: flex; align-items: center; gap: 9px;
+    background: var(--card-2); border: 1px solid var(--border-soft);
+    border-radius: 10px; padding: 10px 12px; font-size: 12.5px;
   }
+  .cap .sw { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+  .cap .sw.on { background: var(--green); box-shadow: 0 0 8px rgba(45,212,167,0.6); }
+  .cap .sw.off { background: var(--dim); }
+  .cap .nm { color: var(--muted); font-family: var(--mono); font-size: 11.5px; }
 
-  .hero p {
-    color: var(--muted);
-    font-size: 7px;
-    margin-top: .75rem;
-    line-height: 1.8;
-    letter-spacing: 1px;
+  /* ── Orderbook ── */
+  .book-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  @media (max-width: 760px) { .book-cols { grid-template-columns: 1fr; } }
+  .book-col h3 {
+    font-size: 12px; letter-spacing: 1.2px; text-transform: uppercase;
+    color: var(--muted); margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between;
   }
-
-  .container {
-    max-width: 700px;
-    margin: 0 auto;
-    padding: 0 1rem;
+  .book-col h3 .cnt { font-family: var(--mono); color: var(--dim); font-size: 11px; }
+  .book-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .book-table th {
+    text-align: right; font-size: 10px; letter-spacing: 1px; text-transform: uppercase;
+    color: var(--dim); padding: 6px 10px; border-bottom: 1px solid var(--border-soft);
+    font-weight: 600;
   }
+  .book-table th:first-child, .book-table td:first-child { text-align: left; }
+  .book-table td { padding: 7px 10px; text-align: right; font-family: var(--mono); border-bottom: 1px solid rgba(36,45,63,0.35); }
+  .book-table tr:hover td { background: rgba(255,255,255,0.03); }
+  .book-table .prem-pos { color: var(--green); }
+  .book-table .prem-neg { color: var(--red); }
+  .book-empty { font-size: 12.5px; color: var(--dim); font-family: var(--mono); padding: 16px 4px; }
 
-  /* ── Wallet Card ── */
+  /* ── Status rows (lightning, notes) ── */
+  .kv { display: flex; justify-content: space-between; gap: 14px; padding: 9px 0; border-bottom: 1px solid var(--border-soft); font-size: 13px; }
+  .kv:last-child { border-bottom: 0; }
+  .kv .k { color: var(--muted); }
+  .kv .v { font-family: var(--mono); color: var(--text); text-align: right; word-break: break-all; }
+  .kv .v.good { color: var(--green); }
+  .kv .v.bad { color: var(--red); }
+  .kv .v.warn { color: var(--amber); }
 
-  .wallet-card {
-    margin: 1.5rem 0;
-    padding: 1.25rem;
-    border: 3px double var(--border);
-    background: var(--card);
-    position: relative;
+  .notice {
+    display: flex; gap: 10px; align-items: flex-start;
+    background: var(--amber-soft); border: 1px solid rgba(245,185,68,0.25);
+    border-radius: 10px; padding: 12px 14px; font-size: 12.5px; color: #e6cfa0;
+    margin-bottom: 20px;
   }
-
-  .wallet-card::before {
-    content: '█ OZARU SIGNER █';
-    position: absolute;
-    top: -9px;
-    left: 12px;
-    background: var(--bg);
-    color: var(--text);
-    font-size: 7px;
-    padding: 0 8px;
-    letter-spacing: 2px;
-  }
-
-  .wallet-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: .75rem;
-  }
-
-  .wallet-label {
-    font-size: 7px;
-    letter-spacing: 3px;
-    color: var(--muted);
-    text-transform: uppercase;
-  }
-
-  .wallet-status {
-    font-size: 6px;
-    padding: 3px 10px;
-    border: 2px solid #333;
-    color: var(--muted);
-    letter-spacing: 2px;
-  }
-
-  .wallet-status.connected {
-    border-color: var(--border);
-    color: var(--text);
-  }
-
-  .wallet-balance {
-    font-family: 'VT323', 'Press Start 2P', monospace;
-    font-size: 28px;
-    font-weight: 400;
-    letter-spacing: 2px;
-    line-height: 1;
-    margin-bottom: 4px;
-    color: var(--text);
-  }
-
-  .wallet-balance-sub {
-    font-size: 7px;
-    color: var(--muted);
-    margin-bottom: 1rem;
-    letter-spacing: 1px;
-  }
-
-  .wallet-address {
-    font-size: 6px;
-    color: var(--dim);
-    font-family: 'VT323', monospace;
-    word-break: break-all;
-    padding: .5rem;
-    border: 1px solid #222;
-    background: #050505;
-    margin-bottom: .5rem;
-    letter-spacing: 1px;
-  }
-
-  .wallet-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 2px;
-    margin-bottom: .75rem;
-  }
-
-  .wallet-btn {
-    flex: 1;
-    min-width: 90px;
-    padding: .6rem .6rem;
-    background: #0a0a0a;
-    border: 2px solid #333;
-    font-family: 'Press Start 2P', monospace;
-    font-size: 7px;
-    letter-spacing: 1px;
-    cursor: pointer;
-    transition: all .1s ease;
-    color: var(--muted);
-    text-transform: uppercase;
-  }
-
-  .wallet-btn:hover {
-    border-color: var(--border);
-    color: var(--text);
-    background: #111;
-  }
-
-  .wallet-btn:disabled {
-    opacity: .2;
-    cursor: default;
-    border-color: #222;
-  }
-
-  .wallet-btn:disabled:hover {
-    border-color: #222;
-    color: var(--muted);
-    background: #0a0a0a;
-  }
-
-  .wallet-btn.active {
-    border-color: var(--border);
-    color: var(--text);
-  }
-
-  /* ── Notification / Signing ── */
-
-  .notification-bar {
-    border: 2px solid #333;
-    padding: .5rem .6rem;
-    margin-bottom: .75rem;
-    font-size: 6px;
-    display: none;
-    align-items: center;
-    gap: 8px;
-    letter-spacing: 1px;
-    background: #080808;
-  }
-
-  .notification-bar.show { display: flex; }
-
-  .notification-bar .dot {
-    width: 8px; height: 8px;
-    background: var(--text);
-    flex-shrink: 0;
-    animation: blink 1s infinite;
-  }
-
-  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.1} }
-
-  .signing-panel {
-    border: 2px solid #333;
-    padding: .75rem;
-    background: #080808;
-    margin-bottom: .75rem;
-    display: none;
-  }
-
-  .signing-panel.show { display: block; }
-
-  .signing-panel h4 {
-    font-size: 6px;
-    letter-spacing: 2px;
-    margin-bottom: .5rem;
-    text-transform: uppercase;
-  }
-
-  .signing-panel .detail {
-    font-family: 'VT323', monospace;
-    font-size: 12px;
-    color: var(--dim);
-    margin-bottom: 2px;
-  }
-
-  .signing-panel .detail strong { color: var(--text); }
-
-  .signing-panel code {
-    font-family: 'VT323', monospace;
-    font-size: 10px;
-    background: #050505;
-    border: 1px solid #222;
-    padding: 4px 6px;
-    word-break: break-all;
-    display: block;
-    margin: .4rem 0;
-    max-height: 60px;
-    overflow: auto;
-    color: #555;
-  }
-
-  /* ── Modal ── */
-
-  .modal-overlay {
-    position: fixed;
-    inset: 0;
-    background: rgba(0,0,0,.85);
-    display: none;
-    align-items: center;
-    justify-content: center;
-    z-index: 10000;
-  }
-
-  .modal-overlay.show { display: flex; }
-
-  .modal {
-    background: #000;
-    border: 3px double var(--border);
-    padding: 1.25rem;
-    width: 90%;
-    max-width: 400px;
-    max-height: 85vh;
-    overflow-y: auto;
-    position: relative;
-  }
-
-  .modal::before {
-    content: '█ COMMAND █';
-    position: absolute;
-    top: -9px;
-    left: 12px;
-    background: #000;
-    color: var(--text);
-    font-size: 6px;
-    padding: 0 8px;
-    letter-spacing: 2px;
-  }
-
-  .modal h3 {
-    font-size: 9px;
-    letter-spacing: 2px;
-    margin-bottom: .75rem;
-    text-transform: uppercase;
-  }
-
-  .modal p {
-    font-size: 6px;
-    color: var(--muted);
-    margin-bottom: .75rem;
-    line-height: 1.6;
-    letter-spacing: 1px;
-  }
-
-  .modal label {
-    display: block;
-    font-size: 6px;
-    letter-spacing: 2px;
-    color: var(--muted);
-    margin-bottom: 4px;
-    text-transform: uppercase;
-  }
-
-  .modal input, .modal textarea {
-    width: 100%;
-    padding: .5rem .6rem;
-    border: 2px solid #333;
-    font-family: 'VT323', 'Press Start 2P', monospace;
-    font-size: 12px;
-    margin-bottom: .6rem;
-    background: #050505;
-    color: var(--text);
-    border-radius: 0;
-    outline: none;
-  }
-
-  .modal input:focus, .modal textarea:focus {
-    border-color: var(--border);
-  }
-
-  .modal textarea {
-    min-height: 50px;
-    resize: vertical;
-  }
-
-  .modal .info-box {
-    font-size: 6px;
-    color: var(--muted);
-    background: #080808;
-    padding: .5rem;
-    border: 1px solid #222;
-    margin-bottom: .6rem;
-    line-height: 1.6;
-    letter-spacing: 1px;
-  }
-
-  .modal-actions {
-    display: flex;
-    gap: 2px;
-  }
-
-  .modal-actions button {
-    flex: 1;
-    padding: .6rem;
-    border: 2px solid #333;
-    font-family: 'Press Start 2P', monospace;
-    font-size: 6px;
-    letter-spacing: 1px;
-    cursor: pointer;
-    transition: all .1s ease;
-    background: #0a0a0a;
-    color: var(--muted);
-    text-transform: uppercase;
-  }
-
-  .modal-actions button:hover {
-    border-color: var(--border);
-    color: var(--text);
-    background: #111;
-  }
-
-  .modal-actions .btn-primary {
-    border-color: var(--border);
-    color: var(--text);
-  }
-
-  .modal-actions .btn-primary:hover {
-    background: #111;
-  }
-
-  .modal-result {
-    margin-top: .6rem;
-    padding: .5rem;
-    border: 1px solid #222;
-    font-family: 'VT323', monospace;
-    font-size: 12px;
-    color: var(--muted);
-    word-break: break-all;
-    background: #050505;
-  }
-
-  .modal-result.success {
-    border-color: #fff;
-    color: #0f0;
-  }
-
-  /* ── CARD PROVIDERS SECTION ── */
-
-  .section-header {
-    margin: 2rem 0 .75rem;
-    border-bottom: 2px solid #333;
-    padding-bottom: .5rem;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-  }
-
-  .section-header .deco {
-    font-size: 6px;
-    color: var(--dim);
-  }
-
-  .section-header h2 {
-    font-size: 10px;
-    letter-spacing: 2px;
-    text-transform: uppercase;
-  }
-
-  .provider-grid {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 2px;
-    margin-bottom: 2rem;
-  }
-
-  .provider-card {
-    background: #0a0a0a;
-    padding: .9rem 1rem;
-    transition: all .1s ease;
-    cursor: pointer;
-    text-decoration: none;
-    color: inherit;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-    border: 2px solid #222;
-  }
-
-  .provider-card:hover {
-    border-color: var(--border);
-    background: #111;
-  }
-
-  .card-left {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    flex: 1;
-    min-width: 0;
-  }
-
-  .card-icon {
-    width: 36px;
-    height: 36px;
-    border: 2px solid #333;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 14px;
-    flex-shrink: 0;
-    background: #050505;
-  }
-
-  .card-info {
-    flex: 1;
-    min-width: 0;
-  }
-
-  .card-name {
-    font-size: 8px;
-    letter-spacing: 1px;
-    margin-bottom: 3px;
-    text-transform: uppercase;
-  }
-
-  .card-desc {
-    font-size: 6px;
-    color: var(--muted);
-    letter-spacing: 1px;
-    line-height: 1.4;
-  }
-
-  .card-tag {
-    font-size: 5px;
-    padding: 2px 8px;
-    border: 1px solid #444;
-    color: var(--dim);
-    letter-spacing: 2px;
-    flex-shrink: 0;
-    text-transform: uppercase;
-  }
-
-  .card-arrow {
-    font-family: 'VT323', monospace;
-    font-size: 16px;
-    color: var(--dim);
-    transition: transform .1s ease;
-    flex-shrink: 0;
-  }
-
-  .provider-card:hover .card-arrow {
-    transform: translateX(4px);
-    color: var(--text);
-  }
-
-  /* ── Footer ── */
-
-  footer {
-    text-align: center;
-    padding: 1.5rem;
-    color: var(--dim);
-    font-size: 5px;
-    border-top: 2px solid #222;
-    letter-spacing: 3px;
-    text-transform: uppercase;
-  }
-
-  /* ── Toast ── */
+  .notice code { font-family: var(--mono); background: rgba(0,0,0,0.3); padding: 1px 6px; border-radius: 5px; color: var(--amber); }
+  .notice.good { background: var(--green-soft); border-color: rgba(45,212,167,0.25); color: #a8e6d2; }
+  .notice.good code { color: var(--green); }
 
   .toast {
-    position: fixed;
-    bottom: 20px;
-    right: 20px;
-    padding: .6rem .8rem;
-    background: #000;
-    border: 2px solid var(--border);
-    color: var(--text);
-    font-family: 'Press Start 2P', monospace;
-    font-size: 6px;
-    z-index: 200;
-    max-width: 300px;
-    display: none;
-    letter-spacing: 1px;
-    animation: fadeIn .15s ease;
+    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(80px);
+    background: var(--card-2); border: 1px solid var(--border); color: var(--text);
+    padding: 12px 22px; border-radius: 12px; font-size: 13px; font-family: var(--mono);
+    opacity: 0; transition: all 0.3s ease; z-index: 99; box-shadow: 0 12px 40px rgba(0,0,0,0.5);
   }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
-  .toast.show { display: block; }
-
-  @keyframes fadeIn {
-    from { opacity: 0; transform: translateY(8px); }
-    to { opacity: 1; transform: translateY(0); }
-  }
-
-  /* ── Scrollbar ── */
-
-  ::-webkit-scrollbar { width: 6px; }
-  ::-webkit-scrollbar-track { background: #000; }
-  ::-webkit-scrollbar-thumb { background: #333; }
-
-  /* ── Responsive (Phone) ── */
-
-  @media (max-width:600px) {
-    body { font-size: 8px; }
-
-    /* Header */
-    header {
-      flex-direction: column;
-      gap: 4px;
-      padding: .6rem 1rem;
-    }
-    .logo { font-size: 11px; }
-    .logo-icon { width: 28px; height: 28px; font-size: 11px; }
-    .subtitle { font-size: 5px; letter-spacing: 2px; }
-
-    /* Hero */
-    .hero { padding: 1rem .8rem .8rem; }
-    .hero h1 { font-size: 10px; letter-spacing: 1px; }
-    .hero p { font-size: 5px; }
-
-    /* Containers */
-    .container { padding: 0 .6rem; }
-
-    /* Wallet Card */
-    .wallet-card {
-      margin: 1rem 0;
-      padding: .8rem;
-    }
-    .wallet-card::before { font-size: 5px; top: -7px; left: 8px; padding: 0 6px; }
-    .wallet-balance { font-size: 16px; }
-    .wallet-balance-sub { font-size: 5px; margin-bottom: .6rem; }
-    .wallet-address { font-size: 5px; padding: .3rem .5rem; }
-
-    /* Buttons - 3 per row on phone */
-    .wallet-actions { gap: 1px; }
-    .wallet-btn {
-      min-width: 0;
-      flex: 1 1 30%;
-      padding: .5rem .3rem;
-      font-size: 5px;
-    }
-
-    /* Notification */
-    .notification-bar { font-size: 5px; padding: .4rem .5rem; }
-
-    /* Signing Panel */
-    .signing-panel { padding: .5rem; }
-    .signing-panel h4 { font-size: 5px; }
-    .signing-panel .detail { font-size: 9px; }
-    .signing-panel code { font-size: 8px; }
-
-    /* Modal */
-    .modal {
-      width: 94%;
-      padding: .8rem;
-      max-height: 90vh;
-    }
-    .modal::before { font-size: 5px; top: -7px; left: 8px; padding: 0 6px; }
-    .modal h3 { font-size: 7px; }
-    .modal p { font-size: 5px; }
-    .modal label { font-size: 5px; }
-    .modal input, .modal textarea { font-size: 10px; padding: .4rem .5rem; }
-    .modal .info-box { font-size: 5px; padding: .4rem; }
-    .modal-actions button { font-size: 5px; padding: .5rem; }
-    .modal-result { font-size: 10px; }
-
-    /* Provider Section */
-    .section-header { margin: 1.5rem 0 .5rem; }
-    .section-header h2 { font-size: 8px; }
-    .section-header .deco { font-size: 5px; }
-
-    /* Provider Cards */
-    .provider-card { padding: .6rem .7rem; gap: .6rem; }
-    .card-left { gap: 8px; }
-    .card-icon { width: 28px; height: 28px; font-size: 11px; }
-    .card-name { font-size: 6px; }
-    .card-desc { font-size: 5px; }
-    .card-tag { font-size: 4px; padding: 1px 6px; }
-    .card-arrow { font-size: 12px; }
-
-    /* Footer */
-    footer { padding: 1rem; font-size: 4px; letter-spacing: 2px; }
-
-    /* Toast - full width on phone */
-    .toast {
-      left: 10px;
-      right: 10px;
-      bottom: 10px;
-      max-width: none;
-      font-size: 5px;
-      text-align: center;
-    }
-  }
+  footer { margin-top: 30px; text-align: center; font-size: 11.5px; color: var(--dim); font-family: var(--mono); letter-spacing: 0.6px; }
 </style>
 </head>
 <body>
+<div class="wrap">
+
+  <header class="top">
+    <div class="brand">
+      <div class="brand-mark">₿</div>
+      <div>
+        <h1>OZARU SIGNER</h1>
+        <div class="sub">SELF-CUSTODIAL CONTROL PLANE</div>
+      </div>
+    </div>
+    <div class="top-right">
+      <span class="version" id="version">v—</span>
+      <span class="refresh-pill"><span class="dot" id="liveDot"></span><span id="liveText">connecting…</span></span>
+    </div>
+  </header>
+
+  <div class="notice" id="noticeBox" style="display:none"></div>
+
+  <!-- Status -->
+  <div class="grid">
+    <div class="stat" id="statCore">
+      <div class="label">Backend</div>
+      <div class="value" id="coreVal">—</div>
+      <div class="hint" id="coreHint">contacting /health…</div>
+    </div>
+    <div class="stat" id="statOrderbook">
+      <div class="label">Orderbook</div>
+      <div class="value" id="obVal">—</div>
+      <div class="hint">live offers (asks + bids)</div>
+    </div>
+    <div class="stat" id="statLightning">
+      <div class="label">Lightning (LDK)</div>
+      <div class="value" id="lnVal">—</div>
+      <div class="hint" id="lnHint">…</div>
+    </div>
+    <div class="stat" id="statReady">
+      <div class="label">Trade Ready</div>
+      <div class="value" id="readyVal">—</div>
+      <div class="hint" id="readyHint">…</div>
+    </div>
+  </div>
+
+  <!-- Identity -->
+  <div class="panel">
+    <div class="panel-head">
+      <h2><span class="ico" style="background:var(--accent-soft)">🔑</span> RoboSats Identity</h2>
+      <span class="hint" id="identityState">…</span>
+    </div>
+    <div class="panel-body">
+      <div class="identity-grid">
+        <div>
+          <div class="id-field">
+            <div class="lab">PGP Fingerprint</div>
+            <div class="val orange" id="fp">—</div>
+          </div>
+          <div class="id-field">
+            <div class="lab">Coordinator</div>
+            <div class="val" id="coordinator">—</div>
+          </div>
+        </div>
+        <div>
+          <div class="caps" id="capsGrid">
+            <div class="cap"><span class="sw off"></span><span class="nm">loading…</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Orderbook -->
+  <div class="panel">
+    <div class="panel-head">
+      <h2><span class="ico" style="background:var(--green-soft)">📖</span> Live Orderbook</h2>
+      <span class="hint">refreshes every 30s · data via relay → Tor → coordinator</span>
+    </div>
+    <div class="panel-body">
+      <div class="book-cols">
+        <div class="book-col">
+          <h3>Seller Offers (asks) <span class="cnt" id="askCnt"></span></h3>
+          <table class="book-table"><thead><tr><th>Amount</th><th>Rate</th><th>Premium</th><th>Method</th></tr></thead><tbody id="asksBody"></tbody></table>
+          <div class="book-empty" id="asksEmpty" style="display:none">no asks in the book</div>
+        </div>
+        <div class="book-col">
+          <h3>Buyer Offers (bids) <span class="cnt" id="bidCnt"></span></h3>
+          <table class="book-table"><thead><tr><th>Amount</th><th>Rate</th><th>Premium</th><th>Method</th></tr></thead><tbody id="bidsBody"></tbody></table>
+          <div class="book-empty" id="bidsEmpty" style="display:none">no bids in the book</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Lightning + backend detail -->
+  <div class="panel">
+    <div class="panel-head">
+      <h2><span class="ico" style="background:var(--blue-soft)">⚡</span> System Detail</h2>
+      <span class="hint">/health · /health/lightning</span>
+    </div>
+    <div class="panel-body" id="sysDetail">
+      <div class="kv"><span class="k">collecting system detail…</span><span class="v"></span></div>
+    </div>
+  </div>
+
+  <footer>OZARU SIGNER · keys never leave the device · the server only relays signed envelopes</footer>
+</div>
 
 <div class="toast" id="toast"></div>
 
-<header>
-  <div class="logo">
-    <div class="logo-icon">⚡</div>
-    OZARU SIGNER
-  </div>
-  <span class="subtitle">SELF-CUSTODIAL · ARKADE L2</span>
-</header>
-
-<section class="hero">
-  <h1>YOUR KEYS. YOUR BITCOIN.</h1>
-  <p>YOUR DEVICE SIGNS. THE SERVER NEVER SEES YOUR SEED.<br>EVERY TRANSACTION APPROVED ON YOUR PASSPORT PRIME.</p>
-</section>
-
-<div class="container">
-
-  <!-- ── Wallet ── -->
-  <div class="wallet-card">
-    <div class="wallet-header">
-      <span class="wallet-label">WALLET</span>
-      <span class="wallet-status" id="walletStatus">DISCONNECTED</span>
-    </div>
-
-    <div class="wallet-balance" id="walletBalance">—</div>
-    <div class="wallet-balance-sub" id="walletBalanceSub">CONNECT DEVICE TO PROCEED</div>
-    <div class="wallet-address" id="walletAddress">NOT CONNECTED</div>
-
-    <!-- Notification -->
-    <div class="notification-bar" id="notificationBar">
-      <span class="dot"></span>
-      <span id="notificationText">PENDING — CHECK DEVICE</span>
-    </div>
-
-    <!-- Signing Panel -->
-    <div class="signing-panel" id="signingPanel">
-      <h4>⚠ PENDING SIGNATURE</h4>
-      <div class="detail"><strong>▸ ACT:</strong> <span id="sigAction"></span></div>
-      <div class="detail"><strong>▸ AMT:</strong> <span id="sigAmount"></span> SATS</div>
-      <div class="detail"><strong>▸ TO:</strong> <span id="sigDest"></span></div>
-      <div class="detail"><strong>▸ FEE:</strong> <span id="sigFee"></span> SATS</div>
-      <code id="sigPayload"></code>
-    </div>
-
-    <div class="wallet-actions">
-      <button class="wallet-btn active" id="btnConnect" onclick="showConnect()">▸ CONNECT</button>
-      <button class="wallet-btn" id="btnSend" onclick="showSend()" disabled>SEND</button>
-      <button class="wallet-btn" id="btnPay" onclick="showPay()" disabled>PAY</button>
-      <button class="wallet-btn" id="btnReceive" onclick="showReceive()" disabled>GET</button>
-      <button class="wallet-btn" id="btnWithdraw" onclick="showWithdraw()" disabled>OUT</button>
-    </div>
-    <div style="display:flex;gap:2px">
-      <button class="wallet-btn" id="btnRefresh" onclick="refreshWallet()">↻ REFRESH</button>
-      <button class="wallet-btn" id="btnHistory" onclick="showHistory()">☰ LOG</button>
-    </div>
-  </div>
-
-  <!-- ── Modals ── -->
-
-  <!-- Connect -->
-  <div class="modal-overlay" id="connectModal"><div class="modal">
-    <h3>CONNECT DEVICE</h3>
-    <p>ENTER YOUR PASSPORT PRIME PUBLIC KEY. THE SEED NEVER LEAVES YOUR DEVICE.</p>
-    <div class="info-box">ON PASSPORT: OPEN OZARU SIGNER → EXPORT PUBLIC KEY. THE DEVICE SHOWS A QR CODE — SCAN IT OR PASTE THE KEY BELOW.</div>
-    <label>PUBLIC KEY</label>
-    <input type="text" id="pubkeyInput" placeholder="02... OR xpub...">
-    <label>ARKADE URL (OPTIONAL)</label>
-    <input type="text" id="arkadeUrlInput" placeholder="https://ark.arkade.com">
-    <div class="modal-actions">
-      <button onclick="closeModal('connectModal')">CANCEL</button>
-      <button class="btn-primary" onclick="connectWallet()">CONNECT</button>
-    </div>
-    <div class="modal-result" id="connectResult"></div>
-  </div></div>
-
-  <!-- Send -->
-  <div class="modal-overlay" id="sendModal"><div class="modal">
-    <h3>SEND BTC</h3>
-    <p>SEND BITCOIN TO ANY ADDRESS. DEVICE MUST SIGN.</p>
-    <label>ADDRESS</label>
-    <input type="text" id="sendAddress" placeholder="bc1... OR ark1...">
-    <label>AMOUNT (SATS)</label>
-    <input type="number" id="sendAmount" placeholder="10000" min="1">
-    <div class="modal-actions">
-      <button onclick="closeModal('sendModal')">CANCEL</button>
-      <button class="btn-primary" onclick="sendBtc()">SIGN & SEND</button>
-    </div>
-    <div class="modal-result" id="sendResult"></div>
-  </div></div>
-
-  <!-- Pay Lightning -->
-  <div class="modal-overlay" id="payModal"><div class="modal">
-    <h3>PAY INVOICE</h3>
-    <p>PAY ANY LIGHTNING INVOICE. DEVICE SIGNS THE SWAP.</p>
-    <label>INVOICE</label>
-    <textarea id="payInvoice" placeholder="lnbc..."></textarea>
-    <div class="modal-actions">
-      <button onclick="closeModal('payModal')">CANCEL</button>
-      <button class="btn-primary" onclick="payInvoice()">SIGN & PAY</button>
-    </div>
-    <div class="modal-result" id="payResult"></div>
-  </div></div>
-
-  <!-- Receive -->
-  <div class="modal-overlay" id="receiveModal"><div class="modal">
-    <h3>GET BTC</h3>
-    <p>GENERATE LIGHTNING INVOICE TO RECEIVE. DEVICE SIGNS.</p>
-    <label>AMOUNT (SATS)</label>
-    <input type="number" id="receiveAmount" placeholder="50000" min="1">
-    <label>NOTE (OPTIONAL)</label>
-    <input type="text" id="receiveDesc" placeholder="FOR...">
-    <div class="modal-actions">
-      <button onclick="closeModal('receiveModal')">CANCEL</button>
-      <button class="btn-primary" onclick="receiveBtc()">CREATE</button>
-    </div>
-    <div class="modal-result" id="receiveResult"></div>
-  </div></div>
-
-  <!-- Withdraw -->
-  <div class="modal-overlay" id="withdrawModal"><div class="modal">
-    <h3>WITHDRAW</h3>
-    <p>MOVE FUNDS FROM ARKADE TO ON-CHAIN. DEVICE SIGNS THE EXIT TX.</p>
-    <label>BTC ADDRESS</label>
-    <input type="text" id="withdrawAddress" placeholder="bc1...">
-    <label>AMOUNT (SATS)</label>
-    <input type="number" id="withdrawAmount" placeholder="100000" min="1">
-    <div class="modal-actions">
-      <button onclick="closeModal('withdrawModal')">CANCEL</button>
-      <button class="btn-primary" onclick="withdrawBtc()">WITHDRAW</button>
-    </div>
-    <div class="modal-result" id="withdrawResult"></div>
-  </div></div>
-
-  <!-- History -->
-  <div class="modal-overlay" id="historyModal"><div class="modal">
-    <h3>TX LOG</h3>
-    <div id="historyContent"><p style="font-size:6px;color:var(--muted)">NO TRANSACTIONS YET.</p></div>
-    <div class="modal-actions">
-      <button onclick="closeModal('historyModal')" style="width:100%">CLOSE</button>
-    </div>
-  </div></div>
-
-  <!-- ── CARD PROVIDERS ── -->
-
-  <div class="section-header">
-    <span class="deco">◆◆◆</span>
-    <h2>GET A CARD</h2>
-    <span class="deco">◆◆◆</span>
-  </div>
-
-  <div class="provider-grid" id="providerGrid"></div>
-</div>
-
-<footer>
-  OZARU SIGNER · SELF-CUSTODIAL · KEYS ON DEVICE · BTC ONLY
-</footer>
-
 <script>
 const API = '';
-let connected = false;
+let lastOk = 0;
 
-function toast(m) {
+async function jget(path, timeoutMs) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), timeoutMs || 12000);
+  try {
+    const r = await fetch(API + path, { signal: ctl.signal });
+    clearTimeout(t);
+    const body = await r.json().catch(() => ({}));
+    return { ok: r.ok, status: r.status, body };
+  } catch (e) {
+    clearTimeout(t);
+    return { ok: false, status: 0, body: { error: String(e && e.message || e) } };
+  }
+}
+
+function pill(text, cls) {
+  return '<span class="pill ' + cls + '">' + text + '</span>';
+}
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+}
+const CURR = {"1":"USD","2":"EUR","3":"JPY","4":"GBP","5":"AUD","6":"CAD","7":"CHF","8":"CNY","9":"HKD","10":"NZD","11":"SEK","12":"KRW","13":"SGD","14":"NOK","15":"MXN","16":"BYN","17":"RUB","18":"ZAR","19":"TRY","20":"BRL","21":"CLP","22":"CZK","23":"DKK","24":"HRK","25":"HUF","26":"INR","27":"ISK","28":"PLN","29":"RON","30":"ARS","31":"VES","32":"COP","33":"PEN","34":"UYU","35":"PYG","36":"BOB","37":"IDR","38":"ANG","39":"CRC","40":"CUP","41":"DOP","42":"GHS","43":"GTQ","44":"ILS","45":"JMD","46":"KES","47":"KZT","48":"MYR","49":"NAD","50":"NGN","51":"AZN","52":"PAB","53":"PHP","54":"PKR","55":"QAR","56":"SAR","57":"THB","58":"TTD","59":"VND","60":"XOF","61":"TWD","62":"TZS","63":"XAF","64":"UAH","65":"EGP","66":"LKR","67":"MAD","68":"AED","69":"TND","70":"ETB","71":"GEL","72":"UGX","73":"RSD","74":"IRT","75":"BDT","76":"ALL","77":"DZD","78":"UZS","300":"XAU","1000":"BTC"};
+const CUR_SYM = {"USD":"$","EUR":"€","JPY":"¥","GBP":"£","AUD":"A$","CAD":"C$","CHF":"Fr","CNY":"¥","HKD":"HK$","NZD":"NZ$","SEK":"kr","KRW":"₩","SGD":"S$","NOK":"kr","MXN":"MX$","RUB":"₽","ZAR":"R","TRY":"₺","BRL":"R$","CLP":"CL$","CZK":"Kč","DKK":"kr","HUF":"Ft","INR":"₹","PLN":"zł","RON":"lei","ARS":"AR$","COP":"COL$","PEN":"S/","UYU":"$U","PYG":"₲","BOB":"Bs","IDR":"Rp","CRC":"₡","DOP":"RD$","GHS":"GH₵","GTQ":"Q","ILS":"₪","KES":"KSh","KZT":"₸","MYR":"RM","NGN":"₦","PHP":"₱","PKR":"₨","QAR":"ر.ق","SAR":"ر.س","THB":"฿","TTD":"TT$","VND":"₫","TWD":"NT$","UAH":"₴","EGP":"E£","MAD":"د.م","AED":"د.إ","TND":"د.ت","ETB":"Br","GEL":"₾","UGX":"USh","RSD":"дин","IRT":"﷼","BDT":"৳","DZD":"دج","UZS":"so'm","XAU":"oz","BTC":"₿"};
+function curShort(code) { return CURR[String(code)] || 'c' + code; }
+function curSym(code) { return CUR_SYM[curShort(code)] || (curShort(code) + ' '); }
+function fmtSats(s) {
+  const n = Number(s);
+  if (!isFinite(n) || n <= 0) return '—';
+  return (n / 1e8).toFixed(8) + ' BTC';
+}
+function fmtRate(price, code) {
+  const n = Number(price);
+  if (!isFinite(n) || n <= 0) return '—';
+  // RoboSats `price` is fiat-per-BTC in the order's own currency
+  const sym = curSym(code);
+  if (n >= 1000) return sym + n.toLocaleString(undefined, { maximumFractionDigits: 0 });
+  return sym + n.toLocaleString(undefined, { maximumFractionDigits: 2 });
+}
+function fmtPrem(p) {
+  const n = Number(p);
+  if (!isFinite(n)) return '—';
+  const str = (n > 0 ? '+' : '') + n + '%';
+  return n > 0 ? '<span class="prem-pos">' + str + '</span>' : n < 0 ? '<span class="prem-neg">' + str + '</span>' : str;
+}
+
+async function refresh() {
+  const now = Date.now();
+
+  // Health
+  const h = await jget('/health', 6000);
+  if (h.ok && h.body && h.body.status === 'ok') {
+    lastOk = now;
+    document.getElementById('version').textContent = 'v' + (h.body.version || '—');
+    document.getElementById('statCore').className = 'stat green';
+    document.getElementById('coreVal').textContent = 'ONLINE';
+    document.getElementById('coreHint').textContent = 'legacy arkade routes: ' + (h.body.legacy_arkade_routes ? 'on' : 'off');
+    document.getElementById('liveText').textContent = 'live · auto-refresh 30s';
+    document.getElementById('liveDot').className = 'dot';
+  } else {
+    document.getElementById('statCore').className = 'stat red';
+    document.getElementById('coreVal').textContent = 'OFFLINE';
+    document.getElementById('coreHint').textContent = (h.body && h.body.error) || 'unreachable';
+    document.getElementById('liveText').textContent = 'backend unreachable';
+    document.getElementById('liveDot').className = 'dot err';
+  }
+
+  // Lightning health
+  const ln = await jget('/health/lightning', 6000);
+  if (ln.ok && ln.body) {
+    const nl = ln.body.native_lightning || {};
+    const st = document.getElementById('statLightning');
+    const on = !!nl.operational;
+    st.className = 'stat ' + (on ? 'green' : 'amber');
+    document.getElementById('lnVal').textContent = on ? 'OPERATIONAL' : 'NOT READY';
+    document.getElementById('lnHint').textContent = (nl.network || '?') + ' · ' + (nl.reason || '');
+  } else {
+    document.getElementById('statLightning').className = 'stat red';
+    document.getElementById('lnVal').textContent = 'N/A';
+    document.getElementById('lnHint').textContent = (ln.body && ln.body.error) || 'unreachable';
+  }
+
+  // Capabilities
+  const caps = await jget('/api/robosats/capabilities', 6000);
+  let ready = null;
+  if (caps.ok && caps.body) {
+    const c = caps.body;
+    ready = c.ready;
+    const rows = [
+      ['coordinator_client', c.coordinator_client],
+      ['pgp_identity', c.pgp_identity],
+      ['orderbook_read', c.orderbook_read],
+      ['order_create_take', c.order_create_take],
+      ['lightning_bonds', c.lightning_bonds],
+      ['hold_invoice_escrow', c.hold_invoice_escrow],
+      ['onchain_payout', c.onchain_payout],
+      ['persistence_healthy', c.persistence_healthy],
+      ['runtime_ready', c.runtime_ready],
+    ];
+    const st = document.getElementById('statReady');
+    st.className = 'stat ' + (ready ? 'green' : 'amber');
+    document.getElementById('readyVal').textContent = ready ? 'READY' : 'DEGRADED';
+    document.getElementById('readyHint').textContent = c.reason || '';
+    document.getElementById('capsGrid').innerHTML = rows.map(r =>
+      '<div class="cap"><span class="sw ' + (r[1] ? 'on' : 'off') + '"></span><span class="nm">' + r[0] + '</span></div>'
+    ).join('');
+    document.getElementById('identityState').textContent = 'trade mutations: ' + (c.order_create_take ? 'enabled' : 'locked') + ' · signer: ' + (c.passport_signer_connected ? 'connected' : 'disconnected');
+  } else {
+    document.getElementById('identityState').textContent = 'capabilities: ' + ((caps.body && caps.body.error) || 'unreachable');
+  }
+
+  // Identity
+  const id = await jget('/api/robosats/identity', 6000);
+  if (id.ok && id.body) {
+    const fpRaw = id.body.fingerprint || '—';
+    document.getElementById('fp').textContent = fpRaw.length > 24 ? fpRaw : fpRaw;
+    document.getElementById('coordinator').textContent = (id.body.coordinator_base_url) || 'api.robosats.com (default)';
+  }
+
+  // Orderbook
+  const ob = await jget('/api/robosats/orderbook', 25000);
+  const stOb = document.getElementById('statOrderbook');
+  const asksBody = document.getElementById('asksBody');
+  const bidsBody = document.getElementById('bidsBody');
+  const asksEmpty = document.getElementById('asksEmpty');
+  const bidsEmpty = document.getElementById('bidsEmpty');
+  let nAsks = 0, nBids = 0;
+  const isArray = ob.ok && Array.isArray(ob.body);
+  const hasSides = ob.ok && ob.body && !Array.isArray(ob.body) && (ob.body.asks || ob.body.bids);
+  if (isArray || hasSides) {
+    // federation format: array of order records (type 0 = sell BTC / ask, 1 = buy BTC / bid)
+    const all = isArray ? ob.body : [].concat(ob.body.asks || [], ob.body.bids || []);
+    const asks = all.filter(o => isArray ? (o.type === 0) : (ob.body.asks || []).includes(o));
+    const bids = all.filter(o => isArray ? (o.type === 1) : (ob.body.bids || []).includes(o));
+    nAsks = asks.length; nBids = bids.length;
+    stOb.className = 'stat green';
+    document.getElementById('obVal').textContent = (nAsks + nBids) + ' offers';
+    const rowHtml = o => {
+      const pm = o.payment_method || o.method || (o.payment_method_verbose && o.payment_method_verbose[0]) || '—';
+      const amtSats = o.satoshis_now || o.satoshis || o.amount;
+      const amt = o.has_range
+        ? (Number(o.min_amount) || 0) + '–' + (Number(o.max_amount) || 0) + ' ' + curShort(o.currency)
+        : fmtSats(amtSats);
+      return '<tr><td>' + esc(amt) + '</td><td>' + esc(fmtRate(o.price, o.currency)) + '</td><td>' + fmtPrem(o.premium) + '</td><td>' + esc(pm) + '</td></tr>';
+    };
+    asksBody.innerHTML = asks.map(rowHtml).join('');
+    bidsBody.innerHTML = bids.map(rowHtml).join('');
+    asksEmpty.style.display = nAsks ? 'none' : 'block';
+    bidsEmpty.style.display = nBids ? 'none' : 'block';
+    asksEmpty.textContent = 'no seller offers in the book';
+    bidsEmpty.textContent = 'no buyer offers in the book';
+    document.getElementById('askCnt').textContent = nAsks + ' open';
+    document.getElementById('bidCnt').textContent = nBids + ' open';
+  } else {
+    stOb.className = 'stat amber';
+    document.getElementById('obVal').textContent = 'UNAVAILABLE';
+    const err = (ob.body && ob.body.error) || 'no data';
+    document.getElementById('statOrderbook').querySelector('.hint').textContent = 'relay/tor not connected on this host';
+    asksBody.innerHTML = '';
+    bidsBody.innerHTML = '';
+    asksEmpty.style.display = 'block'; asksEmpty.textContent = 'orderbook unavailable: ' + esc(err);
+    bidsEmpty.style.display = 'block'; bidsEmpty.textContent = 'orderbook unavailable: ' + esc(err);
+  }
+
+  // System detail
+  const sys = [];
+  if (ln.ok && ln.body) {
+    const nl = ln.body.native_lightning || {};
+    sys.push(['LDK backend', nl.backend || '—', nl.operational ? 'good' : 'warn']);
+    sys.push(['network', nl.network || '—', '']);
+    sys.push(['hold invoices supported', String(nl.hold_invoices_supported || false), nl.hold_invoices_supported ? 'good' : 'warn']);
+    sys.push(['channel signer (passport)', String(nl.passport_channel_signer || false), nl.passport_channel_signer ? 'good' : 'warn']);
+    sys.push(['robosats ready', String(nl.robosats_ready || false), nl.robosats_ready ? 'good' : 'warn']);
+    sys.push(['ldk persistence', nl.persistence_healthy ? 'healthy' : 'unhealthy', nl.persistence_healthy ? 'good' : 'bad']);
+    sys.push(['ldk data dir', nl.data_dir || '—', '']);
+  }
+  if (caps.ok && caps.body) {
+    sys.push(['PGP identity', caps.body.pgp_identity ? 'present' : 'missing', caps.body.pgp_identity ? 'good' : 'bad']);
+    sys.push(['orderbook read', caps.body.orderbook_read ? 'enabled' : 'disabled', caps.body.orderbook_read ? 'good' : 'bad']);
+    sys.push(['hold escrow', caps.body.hold_invoice_escrow ? 'enabled' : 'locked', caps.body.hold_invoice_escrow ? 'good' : 'warn']);
+    sys.push(['passport signer', caps.body.passport_signer_connected ? 'connected' : 'disconnected', caps.body.passport_signer_connected ? 'good' : 'warn']);
+  }
+  document.getElementById('sysDetail').innerHTML = sys.map(r =>
+    '<div class="kv"><span class="k">' + esc(r[0]) + '</span><span class="v ' + (r[2] || '') + '">' + esc(r[1]) + '</span></div>'
+  ).join('') || '<div class="kv"><span class="k">no system detail</span><span class="v"></span></div>';
+
+  // Notice: lock states
+  const nb = document.getElementById('noticeBox');
+  const lockedMuts = caps.ok && caps.body && !caps.body.order_create_take;
+  if (lockedMuts) {
+    nb.style.display = 'flex';
+    nb.className = 'notice';
+    nb.innerHTML = '⚠️ <span>Live order, bond, and escrow <b>mutations are locked</b> — the backend runs in read-only relay mode. Set <code>OZARU_API_TOKEN</code> and a funded hold-escrow backend to enable full trades. Reason: <code>' + esc(caps.body.reason || '') + '</code></span>';
+  } else {
+    nb.style.display = 'none';
+  }
+}
+
+function toast(msg) {
   const t = document.getElementById('toast');
-  t.textContent = m;
+  t.textContent = msg;
   t.classList.add('show');
-  setTimeout(() => t.classList.remove('show'), 3500);
+  clearTimeout(t._h);
+  t._h = setTimeout(() => t.classList.remove('show'), 3200);
 }
 
-// ── Wallet ──
-
-async function refreshWallet() {
-  try {
-    const r = await fetch(API + '/api/arkade/status');
-    const d = await r.json();
-    connected = d.connected;
-
-    const st = document.getElementById('walletStatus');
-    st.textContent = d.connected ? 'CONNECTED' : 'DISCONNECTED';
-    st.className = 'wallet-status' + (d.connected ? ' connected' : '');
-
-    document.getElementById('walletBalance').textContent =
-      d.connected ? (d.balance_sats / 1e8).toFixed(8) + ' BTC' : '—';
-    document.getElementById('walletBalanceSub').textContent =
-      d.connected
-        ? d.balance_sats.toLocaleString() + ' SATS' +
-          (d.balance_pending_sats > 0 ? ' | ' + d.balance_pending_sats.toLocaleString() + ' PENDING' : '') +
-          (d.num_vtxos ? ' | ' + d.num_vtxos + ' VTXOS' : '')
-        : 'CONNECT DEVICE TO PROCEED';
-    document.getElementById('walletAddress').textContent = d.address || 'NOT CONNECTED';
-
-    document.getElementById('btnSend').disabled = !d.connected;
-    document.getElementById('btnPay').disabled = !d.connected;
-    document.getElementById('btnReceive').disabled = !d.connected;
-    document.getElementById('btnWithdraw').disabled = !d.connected;
-
-    if (d.pending_signing_requests > 0) await checkPending();
-  } catch(e) { console.error(e); }
-}
-
-// ── Signing ──
-
-async function checkPending() {
-  try {
-    const r = await fetch(API + '/api/arkade/pending-requests');
-    const d = await r.json();
-    const requests = d.requests || [];
-
-    const noti = document.getElementById('notificationBar');
-    const panel = document.getElementById('signingPanel');
-
-    if (requests.length === 0) {
-      noti.classList.remove('show');
-      panel.classList.remove('show');
-      return;
-    }
-
-    const req = requests[0];
-    noti.classList.add('show');
-    document.getElementById('notificationText').textContent =
-      requests.length + ' PENDING — CHECK DEVICE';
-
-    panel.classList.add('show');
-    document.getElementById('sigAction').textContent = req.action.replace(/_/g, ' ');
-    document.getElementById('sigAmount').textContent = req.metadata.amount_sats.toLocaleString();
-    document.getElementById('sigDest').textContent = req.metadata.destination;
-    document.getElementById('sigFee').textContent = req.metadata.fee_sats.toLocaleString();
-    document.getElementById('sigPayload').textContent = 'PAYLOAD: ' + req.payload_hex.substring(0, 60) + '...';
-
-    checkSigStatus(req.id);
-  } catch(e) { console.error(e); }
-}
-
-async function checkSigStatus(id) {
-  try {
-    const r = await fetch(API + '/api/arkade/pending-requests');
-    const d = await r.json();
-    const still = (d.requests || []).some(r => r.id === id);
-    if (!still) {
-      document.getElementById('signingPanel').classList.remove('show');
-      document.getElementById('notificationBar').classList.remove('show');
-      refreshWallet();
-      toast('✓ SIGNED & SUBMITTED');
-    }
-  } catch(e) {}
-}
-
-// ── Modals ──
-
-function showModal(id) { document.getElementById(id).classList.add('show'); }
-function closeModal(id) {
-  document.getElementById(id).classList.remove('show');
-  const r = document.getElementById(id).querySelector('.modal-result');
-  if (r) { r.textContent = ''; r.className = 'modal-result'; }
-}
-
-function showConnect() { showModal('connectModal'); }
-function showSend() { if(!connected){toast('CONNECT DEVICE FIRST');return} showModal('sendModal'); }
-function showPay() { if(!connected){toast('CONNECT DEVICE FIRST');return} showModal('payModal'); }
-function showReceive() { if(!connected){toast('CONNECT DEVICE FIRST');return} showModal('receiveModal'); }
-function showWithdraw() { if(!connected){toast('CONNECT DEVICE FIRST');return} showModal('withdrawModal'); }
-
-// ── Connect ──
-
-async function connectWallet() {
-  const pk = document.getElementById('pubkeyInput').value.trim();
-  if (!pk) {
-    document.getElementById('connectResult').textContent = 'ENTER PUBLIC KEY';
-    return;
-  }
-  document.getElementById('connectResult').textContent = 'CONNECTING...';
-  try {
-    const r = await fetch(API + '/api/arkade/connect', {
-      method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({
-        passport_pubkey: pk,
-        arkade_url: document.getElementById('arkadeUrlInput').value || null
-      })
-    });
-    const d = await r.json();
-    document.getElementById('connectResult').textContent = d.message || d.error || 'ERROR';
-    document.getElementById('connectResult').className = 'modal-result' + (d.connected ? ' success' : '');
-    if (d.connected) { closeModal('connectModal'); toast('✓ DEVICE CONNECTED'); refreshWallet(); }
-  } catch(e) { document.getElementById('connectResult').textContent = 'ERR: ' + e.message; }
-}
-
-// ── Send ──
-
-async function sendBtc() {
-  const addr = document.getElementById('sendAddress').value.trim();
-  const amt = parseInt(document.getElementById('sendAmount').value);
-  if (!addr || !amt) { document.getElementById('sendResult').textContent = 'FILL ALL FIELDS'; return; }
-  document.getElementById('sendResult').textContent = 'CREATING...';
-  try {
-    const r = await fetch(API + '/api/arkade/send', {
-      method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({ address: addr, amount_sats: amt })
-    });
-    const d = await r.json();
-    document.getElementById('sendResult').textContent = d.message || d.error || 'ERROR';
-    document.getElementById('sendResult').className = 'modal-result' + (d.request_id ? ' success' : '');
-    if (d.request_id) { closeModal('sendModal'); toast('⚠ CHECK DEVICE TO SIGN'); await checkPending(); }
-  } catch(e) { document.getElementById('sendResult').textContent = 'ERR: ' + e.message; }
-}
-
-// ── Pay ──
-
-async function payInvoice() {
-  const inv = document.getElementById('payInvoice').value.trim();
-  if (!inv) { document.getElementById('payResult').textContent = 'PASTE INVOICE'; return; }
-  document.getElementById('payResult').textContent = 'CREATING SWAP...';
-  try {
-    const r = await fetch(API + '/api/arkade/pay-invoice', {
-      method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({ invoice: inv })
-    });
-    const d = await r.json();
-    document.getElementById('payResult').textContent = d.message || d.error || 'ERROR';
-    document.getElementById('payResult').className = 'modal-result' + (d.request_id ? ' success' : '');
-    if (d.request_id) { closeModal('payModal'); toast('⚠ CHECK DEVICE TO SIGN'); await checkPending(); }
-  } catch(e) { document.getElementById('payResult').textContent = 'ERR: ' + e.message; }
-}
-
-// ── Receive ──
-
-async function receiveBtc() {
-  const amt = parseInt(document.getElementById('receiveAmount').value);
-  if (!amt) { document.getElementById('receiveResult').textContent = 'ENTER AMOUNT'; return; }
-  document.getElementById('receiveResult').textContent = 'CREATING INVOICE...';
-  try {
-    const r = await fetch(API + '/api/arkade/create-invoice', {
-      method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({
-        amount_sats: amt,
-        description: document.getElementById('receiveDesc').value || null
-      })
-    });
-    const d = await r.json();
-    document.getElementById('receiveResult').textContent = d.message || d.error || 'ERROR';
-    document.getElementById('receiveResult').className = 'modal-result' + (d.request_id ? ' success' : '');
-    if (d.request_id) { closeModal('receiveModal'); toast('⚠ CHECK DEVICE TO SIGN'); await checkPending(); }
-  } catch(e) { document.getElementById('receiveResult').textContent = 'ERR: ' + e.message; }
-}
-
-// ── Withdraw ──
-
-async function withdrawBtc() {
-  const addr = document.getElementById('withdrawAddress').value.trim();
-  const amt = parseInt(document.getElementById('withdrawAmount').value);
-  if (!addr || !amt) { document.getElementById('withdrawResult').textContent = 'FILL ALL FIELDS'; return; }
-  document.getElementById('withdrawResult').textContent = 'CREATING TX...';
-  try {
-    const r = await fetch(API + '/api/arkade/withdraw', {
-      method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({ address: addr, amount_sats: amt })
-    });
-    const d = await r.json();
-    document.getElementById('withdrawResult').textContent = d.message || d.error || 'ERROR';
-    document.getElementById('withdrawResult').className = 'modal-result' + (d.request_id ? ' success' : '');
-    if (d.request_id) { closeModal('withdrawModal'); toast('⚠ CHECK DEVICE TO SIGN'); await checkPending(); }
-  } catch(e) { document.getElementById('withdrawResult').textContent = 'ERR: ' + e.message; }
-}
-
-// ── History ──
-
-async function showHistory() {
-  showModal('historyModal');
-  document.getElementById('historyContent').innerHTML = '<p style="font-size:6px;color:var(--muted)">LOADING...</p>';
-  try {
-    const r = await fetch(API + '/api/arkade/transaction-history');
-    const d = await r.json();
-    const h = d.history || [];
-    if (h.length === 0) {
-      document.getElementById('historyContent').innerHTML = '<p style="font-size:6px;color:var(--muted)">EMPTY.</p>';
-      return;
-    }
-    let html = '';
-    h.forEach(tx => {
-      html += '<div style="border-bottom:1px solid #222;padding:6px 0;font-size:6px">' +
-        '<span>' + tx.action.replace(/_/g,' ') + '</span> · ' +
-        '<span>' + (tx.amount_sats/1e8).toFixed(8) + ' BTC</span>' +
-        ' <span style="color:#666">' + tx.status + '</span></div>';
-    });
-    document.getElementById('historyContent').innerHTML = html;
-  } catch(e) {
-    document.getElementById('historyContent').innerHTML = '<p style="font-size:6px;color:var(--muted)">FAILED TO LOAD</p>';
-  }
-}
-
-// ── CARD PROVIDERS ──
-
-const providers = [
-  {
-    n: "2FIAT",
-    d: "VIRTUAL MASTERCARD · BTC / LIGHTNING · NO KYC",
-    u: "https://2fiat.com",
-    i: "💳",
-    t: "VIRTUAL"
-  },
-  {
-    n: "STEALTHS",
-    d: "PREPAID VISA / MASTERCARD · PRIVACY MARKET",
-    u: "https://stealths.net",
-    i: "🕶️",
-    t: "PREPAID"
-  },
-  {
-    n: "BITREFILL",
-    d: "GIFT CARDS · 1000+ BRANDS · LIGHTNING",
-    u: "https://bitrefill.com",
-    i: "🎁",
-    t: "GIFT"
-  },
-  {
-    n: "COINSBEE",
-    d: "GIFT CARDS · 1000+ BRANDS · LIGHTNING",
-    u: "https://coinsbee.com",
-    i: "🎯",
-    t: "GIFT"
-  }
-];
-
-const grid = document.getElementById('providerGrid');
-providers.forEach(p => {
-  const c = document.createElement('a');
-  c.href = p.u; c.target = '_blank'; c.rel = 'noopener'; c.className = 'provider-card';
-  c.innerHTML =
-    '<div class="card-left">' +
-      '<div class="card-icon">' + p.i + '</div>' +
-      '<div class="card-info">' +
-        '<div class="card-name">' + p.n + '</div>' +
-        '<div class="card-desc">' + p.d + '</div>' +
-      '</div>' +
-      '<span class="card-tag">' + p.t + '</span>' +
-    '</div>' +
-    '<span class="card-arrow">▸</span>';
-  grid.appendChild(c);
-});
-
-// ── Init ──
-
-refreshWallet();
-setInterval(refreshWallet, 15000);
-setInterval(checkPending, 5000);
+refresh();
+setInterval(refresh, 30000);
 </script>
 </body>
 </html>
