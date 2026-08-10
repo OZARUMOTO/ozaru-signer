@@ -1,0 +1,34 @@
+[Unit]
+Description=OZARU SIGNER backend — self-custodial Bitcoin/Lightning (LDK) API for SATSBANK
+Documentation=https://github.com/OZARUMOTO/ozaru-signer
+# LDK needs bitcoind's RPC for chain sync + fee estimates; also wants the
+# network up for P2P gossip. Start after both are available.
+After=network-online.target bitcoind.service
+Wants=network-online.target bitcoind.service
+
+[Service]
+Type=simple
+User=mikegotbtc
+WorkingDirectory=/home/mikegotbtc/ozaru-signer/backend
+ExecStart=/home/mikegotbtc/ozaru-signer/backend/target/debug/ozaru-signer-backend
+Restart=on-failure
+RestartSec=5
+
+# --- SATSBANK / ozaru-signer config -------------------------------------
+Environment=OZARU_HOST=127.0.0.1
+Environment=OZARU_PORT=3010
+Environment=OZARU_LIGHTNING_ENABLED=true
+Environment=OZARU_LIGHTNING_NETWORK=bitcoin
+Environment=OZARU_LIGHTNING_MAINNET_ALLOWED=true
+Environment=OZARU_LIGHTNING_DATA_DIR=/home/mikegotbtc/ozaru-signer/backend/.ldk-data
+Environment=OZARU_ROBOSATS_IDENTITY_KEY=6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b
+Environment=OZARU_API_TOKEN=satsbank-box-2026
+
+# --- Bitcoin Core RPC (cookie auth — same creds bitcoind writes) --------
+Environment=BITCOIN_RPC_HOST=127.0.0.1
+Environment=BITCOIN_RPC_PORT=8332
+Environment=BITCOIN_RPC_USER=__cookie__
+Environment=BITCOIN_RPC_PASSWORD=53a060e82800e2a8fc151d5e33c86cc80df94c08063ca419254063b4abe60476
+
+[Install]
+WantedBy=multi-user.target
