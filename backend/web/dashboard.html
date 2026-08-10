@@ -170,14 +170,6 @@
   .notice.good { background: var(--green-soft); border-color: rgba(45,212,167,0.25); color: #a8e6d2; }
   .notice.good code { color: var(--green); }
 
-  .toast {
-    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(80px);
-    background: var(--card-2); border: 1px solid var(--border); color: var(--text);
-    padding: 12px 22px; border-radius: 12px; font-size: 13px; font-family: var(--mono);
-    opacity: 0; transition: all 0.3s ease; z-index: 99; box-shadow: 0 12px 40px rgba(0,0,0,0.5);
-  }
-  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
-
   footer { margin-top: 30px; text-align: center; font-size: 11.5px; color: var(--dim); font-family: var(--mono); letter-spacing: 0.6px; }
 </style>
 </head>
@@ -287,11 +279,8 @@
   <footer>OZARU SIGNER · keys never leave the device · the server only relays signed envelopes</footer>
 </div>
 
-<div class="toast" id="toast"></div>
-
 <script>
 const API = '';
-let lastOk = 0;
 
 async function jget(path, timeoutMs) {
   const ctl = new AbortController();
@@ -307,9 +296,6 @@ async function jget(path, timeoutMs) {
   }
 }
 
-function pill(text, cls) {
-  return '<span class="pill ' + cls + '">' + text + '</span>';
-}
 function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 }
@@ -317,9 +303,12 @@ const CURR = {"1":"USD","2":"EUR","3":"JPY","4":"GBP","5":"AUD","6":"CAD","7":"C
 const CUR_SYM = {"USD":"$","EUR":"€","JPY":"¥","GBP":"£","AUD":"A$","CAD":"C$","CHF":"Fr","CNY":"¥","HKD":"HK$","NZD":"NZ$","SEK":"kr","KRW":"₩","SGD":"S$","NOK":"kr","MXN":"MX$","RUB":"₽","ZAR":"R","TRY":"₺","BRL":"R$","CLP":"CL$","CZK":"Kč","DKK":"kr","HUF":"Ft","INR":"₹","PLN":"zł","RON":"lei","ARS":"AR$","COP":"COL$","PEN":"S/","UYU":"$U","PYG":"₲","BOB":"Bs","IDR":"Rp","CRC":"₡","DOP":"RD$","GHS":"GH₵","GTQ":"Q","ILS":"₪","KES":"KSh","KZT":"₸","MYR":"RM","NGN":"₦","PHP":"₱","PKR":"₨","QAR":"ر.ق","SAR":"ر.س","THB":"฿","TTD":"TT$","VND":"₫","TWD":"NT$","UAH":"₴","EGP":"E£","MAD":"د.م","AED":"د.إ","TND":"د.ت","ETB":"Br","GEL":"₾","UGX":"USh","RSD":"дин","IRT":"﷼","BDT":"৳","DZD":"دج","UZS":"so'm","XAU":"oz","BTC":"₿"};
 function curShort(code) { return CURR[String(code)] || 'c' + code; }
 function curSym(code) { return CUR_SYM[curShort(code)] || (curShort(code) + ' '); }
+// RoboSats federation orders carry integer sats (`satoshis_now`/`satoshis`)
+// OR a BTC decimal string (`amount`). Detect which and format accordingly.
 function fmtSats(s) {
   const n = Number(s);
   if (!isFinite(n) || n <= 0) return '—';
+  if (String(s).indexOf('.') !== -1) return Number(n).toFixed(8).replace(/\.?0+$/, '') + ' BTC';
   return (n / 1e8).toFixed(8) + ' BTC';
 }
 function fmtRate(price, code) {
@@ -338,12 +327,9 @@ function fmtPrem(p) {
 }
 
 async function refresh() {
-  const now = Date.now();
-
   // Health
   const h = await jget('/health', 6000);
   if (h.ok && h.body && h.body.status === 'ok') {
-    lastOk = now;
     document.getElementById('version').textContent = 'v' + (h.body.version || '—');
     document.getElementById('statCore').className = 'stat green';
     document.getElementById('coreVal').textContent = 'ONLINE';
@@ -487,14 +473,6 @@ async function refresh() {
   } else {
     nb.style.display = 'none';
   }
-}
-
-function toast(msg) {
-  const t = document.getElementById('toast');
-  t.textContent = msg;
-  t.classList.add('show');
-  clearTimeout(t._h);
-  t._h = setTimeout(() => t.classList.remove('show'), 3200);
 }
 
 refresh();
