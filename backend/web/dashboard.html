@@ -273,6 +273,22 @@
     </div>
   </div>
 
+  <!-- Passport signer -->
+  <div class="panel">
+    <div class="panel-head">
+      <h2><span class="ico" style="background:var(--amber-soft)">🛡️</span> Passport Signer</h2>
+      <span class="hint">/api/passport/status · challenge-response pairing</span>
+    </div>
+    <div class="panel-body">
+      <div class="kv"><span class="k">transport</span><span class="v" id="ppTransport">—</span></div>
+      <div class="kv"><span class="k">quantum link enabled</span><span class="v" id="ppQl">—</span></div>
+      <div class="kv"><span class="k">pinned device xid</span><span class="v" id="ppXid">—</span></div>
+      <div class="kv"><span class="k">device pubkey</span><span class="v" id="ppPubkey">—</span></div>
+      <div class="kv"><span class="k">pending approval</span><span class="v" id="ppPending">—</span></div>
+      <div class="caps" id="gatesGrid" style="margin-top:14px"></div>
+    </div>
+  </div>
+
   <!-- Lightning + backend detail -->
   <div class="panel">
     <div class="panel-head">
@@ -394,6 +410,29 @@ async function refresh() {
     document.getElementById('identityState').textContent = 'trade mutations: ' + (c.order_create_take ? 'enabled' : 'locked') + ' · signer: ' + (c.passport_signer_connected ? 'connected' : 'disconnected');
   } else {
     document.getElementById('identityState').textContent = 'capabilities: ' + ((caps.body && caps.body.error) || 'unreachable');
+  }
+
+  // Passport signer + mutation gates
+  const pp = await jget('/api/passport/status', 6000);
+  if (pp.ok && pp.body && pp.body.passport) {
+    const p = pp.body.passport;
+    const el = (id, txt, cls) => { const e = document.getElementById(id); e.textContent = txt; e.className = 'v ' + (cls || ''); };
+    el('ppTransport', p.connected ? 'CONNECTED' : 'disconnected', p.connected ? 'good' : 'warn');
+    el('ppQl', String(p.quantum_link_enabled || false), p.quantum_link_enabled ? 'good' : 'warn');
+    el('ppXid', p.pinned_xid ? p.pinned_xid.slice(0, 24) + '…' : '—');
+    el('ppPubkey', p.passport_pubkey ? p.passport_pubkey.slice(0, 24) + '…' : '—');
+    el('ppPending', p.pending_request ? (p.pending_request.operation || 'request') + ' · ' + (p.pending_request.request_id || '') : (p.last_approval ? 'last: ' + p.last_approval.request_id : 'none'));
+    // Gate checklist: the five conditions for escrow_capable
+    const gates = [
+      ['passport transport', !!p.connected],
+      ['quantum link enabled', !!p.quantum_link_enabled],
+      ['mutations opt-in', !!(caps.ok && caps.body && caps.body.order_create_take !== undefined ? true : false)],
+      ['persistence healthy', !!(caps.ok && caps.body && caps.body.persistence_healthy)],
+      ['live hold runtime', !!(ln.ok && ln.body && ln.body.native_lightning && ln.body.native_lightning.robosats_ready)],
+    ];
+    document.getElementById('gatesGrid').innerHTML = gates.map(g =>
+      '<div class="cap"><span class="sw ' + (g[1] ? 'on' : 'off') + '"></span><span class="nm">' + g[0] + '</span></div>'
+    ).join('');
   }
 
   // Identity

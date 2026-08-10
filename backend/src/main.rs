@@ -107,7 +107,8 @@ async fn main() {
             native_lightning.clone(),
             config.api_token.clone(),
         ))
-        .merge(api::robosats::routes(robosats));
+        .merge(api::robosats::routes(robosats.clone()))
+        .merge(api::passport::routes(robosats));
     if config.legacy_routes_enabled {
         let arkade_client = arkade::ArkadeClient::new(&config).arc();
         app = app.merge(api::arkade::routes(arkade_client, config.api_token.clone()));

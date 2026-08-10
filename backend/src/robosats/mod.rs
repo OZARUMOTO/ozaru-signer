@@ -31,6 +31,8 @@ pub use identity::{PgpIdentity, PgpIdentityError};
 pub use signer::{PassportApproval, PassportSigner, PassportSignerError, SigningRequest};
 pub use state::{EscrowState, RoboSatsTrade, TradeStore, TradeStoreError};
 
+use crate::quantum_link::{PassportChannelSigner, QuantumLinkSignerError};
+
 pub type RoboSatsState = Arc<Mutex<RoboSatsRuntime>>;
 
 /// A federated coordinator peer: a display name, its base URL, and a client
@@ -53,6 +55,13 @@ pub struct RoboSatsRuntime {
     pub trades: TradeStore,
     pub hold_engine: HoldInvoiceEngine,
     pub passport_signer: PassportSigner,
+    /// Quantum-Link channel signer boundary (transport pairing + channel
+    /// commitment signing). Fail-closed until a device verifiably pairs.
+    pub channel_signer: PassportChannelSigner,
+    /// The approval request currently awaiting a Passport signature.
+    pub pending_request: Option<SigningRequest>,
+    /// The most recently verified Passport approval.
+    pub last_approval: Option<PassportApproval>,
     pub persistence_healthy: bool,
     pub startup_reason: Option<String>,
     pub api_token: Option<String>,
@@ -152,6 +161,9 @@ impl RoboSatsRuntime {
             trades,
             hold_engine: HoldInvoiceEngine::disabled(),
             passport_signer: PassportSigner::disconnected(),
+            channel_signer: PassportChannelSigner::disconnected(),
+            pending_request: None,
+            last_approval: None,
             persistence_healthy: startup_reason.is_none(),
             startup_reason,
             api_token: config.api_token.clone(),
@@ -353,6 +365,97 @@ impl RoboSatsRuntime {
             .ok_or_else(|| "trade hold payment hash is malformed".to_string())
     }
 
+    /// Verify a pairing challenge response: the Passport proves possession of
+    /// its device signing key by signing the server-issued 32-byte nonce.
+    /// On success the Quantum-Link identity is pinned, the transport marked
+    /// connected, and the approval signer bound to the device public key.
+    pub fn pair_passport(
+        &mut self,
+        passport_xid: Vec<u8>,
+        signing_public_key: Vec<u8>,
+        challenge: [u8; 32],
+        signature: Vec<u8>,
+    ) -> Result<(), QuantumLinkSignerError> {
+        if !self.passport_quantum_link_enabled {
+            return Err(QuantumLinkSignerError::NotConnected);
+        }
+        self.channel_signer
+            .verify_pairing(passport_xid, signing_public_key.clone(), challenge, signature)?;
+        let pubkey_hex = hex::encode(&signing_public_key);
+        self.passport_signer = PassportSigner::connected(pubkey_hex);
+        Ok(())
+    }
+
+    /// Drop the transport connection (keep the pinned identity).
+    pub fn disconnect_passport(&mut self) {
+        self.channel_signer.mark_transport_disconnected();
+        self.passport_signer.disconnect();
+    }
+
+    /// Fully unpair: drop the connection and forget the pinned identity.
+    pub fn unpair_passport(&mut self) {
+        self.channel_signer.unpair();
+        self.passport_signer.disconnect();
+        self.pending_request = None;
+        self.last_approval = None;
+    }
+
+    /// Create an approval request for the Passport to review on its secure
+    /// display. Fail-closed if no device is connected.
+    pub fn request_approval(
+        &mut self,
+        operation: &str,
+        payload_sha256: &str,
+        display_amount_sats: Option<u64>,
+        display_destination: Option<String>,
+    ) -> Result<SigningRequest, PassportSignerError> {
+        if !self.passport_signer.is_connected() {
+            return Err(PassportSignerError::NotConnected);
+        }
+        let request = SigningRequest {
+            request_id: format!(
+                "req-{}",
+                hex::encode(rand::random::<[u8; 8]>())
+            ),
+            operation: operation.to_string(),
+            payload_sha256: payload_sha256.to_string(),
+            display_amount_sats,
+            display_destination,
+        };
+        self.pending_request = Some(request.clone());
+        Ok(request)
+    }
+
+    /// Verify a Passport approval against the pending request and bind it to
+    /// the pinned device key.
+    pub fn submit_approval(
+        &mut self,
+        approval: &PassportApproval,
+    ) -> Result<(), PassportSignerError> {
+        let request = self
+            .pending_request
+            .as_ref()
+            .ok_or(PassportSignerError::Mismatch)?;
+        self.passport_signer.verify_approval(request, approval)?;
+        self.last_approval = Some(approval.clone());
+        self.pending_request = None;
+        Ok(())
+    }
+
+    pub fn passport_status(&self) -> PassportStatus {
+        PassportStatus {
+            connected: self.passport_signer.is_connected(),
+            quantum_link_enabled: self.passport_quantum_link_enabled,
+            pinned_xid: self
+                .channel_signer
+                .pinned_xid()
+                .map(hex::encode),
+            passport_pubkey: self.passport_signer.passport_pubkey().map(str::to_string),
+            pending_request: self.pending_request.clone(),
+            last_approval: self.last_approval.clone(),
+        }
+    }
+
     pub async fn escrow_capable(&self) -> bool {
         let lightning_ready = match &self.native_lightning {
             Some(native) => native.lock().await.escrow_ready(),
@@ -360,10 +463,22 @@ impl RoboSatsRuntime {
         };
         lightning_ready
             && self.passport_signer.is_connected()
+            && self.channel_signer.is_connected()
             && self.passport_quantum_link_enabled
             && self.mutations_enabled
             && self.persistence_healthy
     }
+}
+
+/// Snapshot of the Passport pairing + approval state, exposed to the API.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct PassportStatus {
+    pub connected: bool,
+    pub quantum_link_enabled: bool,
+    pub pinned_xid: Option<String>,
+    pub passport_pubkey: Option<String>,
+    pub pending_request: Option<SigningRequest>,
+    pub last_approval: Option<PassportApproval>,
 }
 
 #[cfg(test)]
@@ -495,6 +610,99 @@ mod tests {
             .unwrap_err();
         assert!(error.contains("native Lightning runtime is unavailable"));
         assert!(block_on(runtime.issue_hold_invoice("trade-1", 100_000, "nonsense")).is_err());
+    }
+
+    #[test]
+    fn pairing_requires_a_valid_challenge_signature() {
+        use ldk_node::bitcoin::secp256k1::{Message, PublicKey, SecretKey, Secp256k1};
+
+        let mut runtime = runtime();
+        runtime.passport_quantum_link_enabled = true;
+
+        let secp = Secp256k1::new();
+        let secret = SecretKey::from_slice(&[11u8; 32]).unwrap();
+        let public_key = PublicKey::from_secret_key(&secp, &secret)
+            .serialize()
+            .to_vec();
+        let challenge: [u8; 32] = [0x5a; 32];
+        let signature = secp
+            .sign_ecdsa(&Message::from_digest(challenge), &secret)
+            .serialize_compact()
+            .to_vec();
+
+        // Wrong challenge -> rejected, nothing pinned.
+        assert!(runtime
+            .pair_passport(vec![1, 2, 3], public_key.clone(), [0; 32], signature.clone())
+            .is_err());
+        assert!(!runtime.passport_signer.is_connected());
+        assert!(!runtime.channel_signer.is_connected());
+
+        // Correct challenge -> paired, identity pinned, both boundaries connected.
+        runtime
+            .pair_passport(vec![1, 2, 3], public_key.clone(), challenge, signature)
+            .unwrap();
+        assert!(runtime.passport_signer.is_connected());
+        assert!(runtime.channel_signer.is_connected());
+        assert_eq!(runtime.channel_signer.pinned_xid(), Some(&[1u8, 2, 3][..]));
+        assert_eq!(
+            runtime.passport_signer.passport_pubkey(),
+            Some(hex::encode(&public_key).as_str())
+        );
+
+        // disconnect keeps identity; unpair forgets it.
+        runtime.disconnect_passport();
+        assert!(!runtime.passport_signer.is_connected());
+        assert_eq!(runtime.channel_signer.pinned_xid(), Some(&[1u8, 2, 3][..]));
+        runtime.unpair_passport();
+        assert_eq!(runtime.channel_signer.pinned_xid(), None);
+    }
+
+    #[test]
+    fn approval_relay_binds_request_to_signed_response() {
+        use ldk_node::bitcoin::secp256k1::{Message, PublicKey, SecretKey, Secp256k1};
+        use sha2::{Digest, Sha256};
+
+        let mut runtime = runtime();
+        runtime.passport_quantum_link_enabled = true;
+        let secp = Secp256k1::new();
+        let secret = SecretKey::from_slice(&[13u8; 32]).unwrap();
+        let public_key = PublicKey::from_secret_key(&secp, &secret)
+            .serialize()
+            .to_vec();
+        let challenge: [u8; 32] = [0x2c; 32];
+        let pair_sig = secp
+            .sign_ecdsa(&Message::from_digest(challenge), &secret)
+            .serialize_compact()
+            .to_vec();
+        runtime
+            .pair_passport(vec![9], public_key.clone(), challenge, pair_sig)
+            .unwrap();
+
+        // Without a pending request, approval is rejected.
+        let approval = PassportApproval {
+            request_id: "req-x".into(),
+            signature: vec![0; 64],
+            passport_pubkey: hex::encode(&public_key),
+        };
+        assert!(runtime.submit_approval(&approval).is_err());
+
+        let request = runtime
+            .request_approval("robosats-hold-settle", &"a".repeat(64), Some(10_000), None)
+            .unwrap();
+        let canonical = serde_json::to_vec(&request).unwrap();
+        let digest = Sha256::digest(&canonical);
+        let signature = secp
+            .sign_ecdsa(&Message::from_digest(digest.into()), &secret)
+            .serialize_compact()
+            .to_vec();
+        let approval = PassportApproval {
+            request_id: request.request_id.clone(),
+            signature,
+            passport_pubkey: hex::encode(&public_key),
+        };
+        runtime.submit_approval(&approval).unwrap();
+        assert!(runtime.last_approval.is_some());
+        assert!(runtime.pending_request.is_none());
     }
 
     #[test]

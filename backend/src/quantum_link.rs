@@ -82,6 +82,54 @@ impl PassportChannelSigner {
         self.connected && self.pinned_passport_xid.is_some()
     }
 
+    /// The pinned Passport identity (XID) if the device has paired.
+    pub fn pinned_xid(&self) -> Option<&[u8]> {
+        self.pinned_passport_xid.as_deref()
+    }
+
+    /// Drop the transport connection but keep the pinned identity so a
+    /// re-connect can be granted without re-pairing.
+    pub fn mark_transport_disconnected(&mut self) {
+        self.connected = false;
+    }
+
+    /// Drop the connection AND forget the pinned identity (full unpair).
+    pub fn unpair(&mut self) {
+        self.connected = false;
+        self.pinned_passport_xid = None;
+    }
+
+    /// Verify the pairing challenge signature proves possession of the
+    /// Passport's signing key. The challenge is a 32-byte random nonce issued
+    /// by the server; the Passport signs it with its device signing key and
+    /// returns the XID + signature. On success the identity is pinned and the
+    /// transport marked connected.
+    pub fn verify_pairing(
+        &mut self,
+        passport_xid: Vec<u8>,
+        signing_public_key: Vec<u8>,
+        challenge: [u8; 32],
+        signature: Vec<u8>,
+    ) -> Result<(), QuantumLinkSignerError> {
+        if passport_xid.is_empty() {
+            return Err(QuantumLinkSignerError::IdentityNotPinned);
+        }
+        if signing_public_key.len() != 33 || signature.len() != 64 {
+            return Err(QuantumLinkSignerError::InvalidResponse);
+        }
+        let public_key = PublicKey::from_slice(&signing_public_key)
+            .map_err(|_| QuantumLinkSignerError::InvalidResponse)?;
+        let signature = Signature::from_compact(&signature)
+            .map_err(|_| QuantumLinkSignerError::InvalidSignature)?;
+        let message = Message::from_digest(challenge);
+        Secp256k1::verification_only()
+            .verify_ecdsa(&message, &signature, &public_key)
+            .map_err(|_| QuantumLinkSignerError::InvalidSignature)?;
+        self.pinned_passport_xid = Some(passport_xid);
+        self.connected = true;
+        Ok(())
+    }
+
     /// Build the experimental protocol payload. The transport implementation
     /// is intentionally separate: this method does not claim that a Passport
     /// is capable of signing it.

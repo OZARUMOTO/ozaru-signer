@@ -61,6 +61,13 @@ impl PassportSigner {
         self.passport_pubkey.as_deref()
     }
 
+    /// Drop the connection and any pinned identity. Used when the transport
+    /// disconnects or the operator revokes the pairing.
+    pub fn disconnect(&mut self) {
+        self.connected = false;
+        self.passport_pubkey = None;
+    }
+
     pub fn request_approval(&self, _request: &SigningRequest) -> Result<(), PassportSignerError> {
         if !self.connected {
             return Err(PassportSignerError::NotConnected);
