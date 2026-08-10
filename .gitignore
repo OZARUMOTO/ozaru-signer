@@ -27,3 +27,6 @@ node_modules/
 
 # Runtime state (encrypted keys + trade store, created at boot)
 backend/.ldk-data/
+
+# Box deploy helper
+box_start.sh

@@ -34,8 +34,12 @@ pub struct Config {
     pub legacy_routes_enabled: bool,
     /// Enable RoboSats read-only integration and durable local trade state.
     pub robosats_enabled: bool,
-    /// RoboSats coordinator base URL.
+    /// RoboSats coordinator base URL (primary).
     pub robosats_coordinator_url: String,
+    /// Additional federated RoboSats coordinators. Each entry is either a bare
+    /// base URL or a `name=url` pair, e.g.
+    /// `ROBOSATS_COORDINATORS="temple=http://…onion,lake=http://…onion"`.
+    pub robosats_coordinators: Vec<String>,
     /// Dedicated secret used to encrypt the local RoboSats PGP key at rest.
     pub robosats_identity_key: Option<String>,
     /// Enable real custom-hash hold invoices; regtest-only until reviewed.
@@ -87,6 +91,16 @@ impl Config {
                 .unwrap_or(true),
             robosats_coordinator_url: env::var("ROBOSATS_COORDINATOR_URL")
                 .unwrap_or_else(|_| "https://api.robosats.com".into()),
+            robosats_coordinators: env::var("ROBOSATS_COORDINATORS")
+                .ok()
+                .map(|value| {
+                    value
+                        .split(',')
+                        .map(|entry| entry.trim().to_string())
+                        .filter(|entry| !entry.is_empty())
+                        .collect()
+                })
+                .unwrap_or_default(),
             robosats_identity_key: env::var("OZARU_ROBOSATS_IDENTITY_KEY")
                 .ok()
                 .filter(|value| !value.is_empty()),

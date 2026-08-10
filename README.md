@@ -37,12 +37,17 @@ The dashboard is a modern, self-updating control plane (auto-refresh every 30s):
 
 ![Live orderbook detail](media/orderbook-detail.png)
 
+![Multi-coordinator orderbook](media/dashboard-multicoord.png)
+
+*Merged orderbook across federated coordinators — each offer tagged with its coordinator; unreachable/empty coordinators degrade to error chips.*
+
 ---
 
 ## Features ✨
 
 ### 🌐 Live RoboSats integration over Tor
-- Real **orderbook reads** from a RoboSats coordinator via a Tor SOCKS proxy — the onion is resolved *by Tor* (`socks5h`), never by your DNS.
+- **Multi-coordinator orderbook**: `ROBOSATS_COORDINATORS` accepts comma-separated `name=url` pairs for every federated coordinator you want merged into one book. Each order is tagged with its coordinator and rendered in a dedicated column + legend; a dead/empty coordinator degrades gracefully to an error chip instead of killing the book.
+- Real **orderbook reads** from any RoboSats coordinator via a Tor SOCKS proxy — the onion is resolved *by Tor* (`socks5h`), never by your DNS.
 - **PGP robot identity** generated locally, encrypted at rest, exposed only as a fingerprint.
 - **Capability gates** are fail-closed: read access works out of the box; live order/bond/escrow *mutations* stay locked until a verified Passport Quantum-Link channel signer is connected and `OZARU_ROBOSATS_MUTATIONS_ENABLED=1` is set.
 - Durable local **trade store** (`robosats-trades.json`, encrypted token `robosats-token.enc`) that survives restarts.
@@ -76,9 +81,13 @@ The backend runs a **real LDK node** (via `ldk-node`) against your own bitcoind 
 ```bash
 cd backend
 
-# RoboSats coordinator over Tor (default coordinator: https://api.robosats.com)
+# RoboSats over Tor (default primary: https://api.robosats.com)
 export ROBOSATS_SOCKS_PROXY="socks5h://127.0.0.1:9050"          # onion resolved by Tor
-export ROBOSATS_COORDINATOR_URL="https://api.robosats.com"      # or any federated coordinator
+
+# Primary coordinator + extra federated coordinators merged into one book
+# (names are the federation short aliases)
+export ROBOSATS_COORDINATOR_URL="http://ngdk7ocdzmz5kzsysa3om6du7ycj2evxp2f2olfkyq37htx3gllwp2yd.onion"  # Temple of Sats
+export ROBOSATS_COORDINATORS="lake=http://4t4jxmivv6uqej6xzx2jx3fxh75gtt65v3szjoqmc4ugdlhipzdat6yd.onion,moon=http://otmoonrndnrddqdlhu6b36heunmbyw3cgvadqo2oqeau3656wfv7fwad.onion"
 
 # PGP robot identity — generated on first boot if unset
 export OZARU_ROBOSATS_IDENTITY_KEY="$(openssl rand -hex 32)"
@@ -141,7 +150,8 @@ asynchronously through its event loop).
 |---|---|---|
 | `OZARU_HOST` | `127.0.0.1` | Bind address (use `0.0.0.0` for LAN) |
 | `OZARU_PORT` | `3000` | Bind port |
-| `ROBOSATS_COORDINATOR_URL` | `https://api.robosats.com` | Coordinator base URL |
+| `ROBOSATS_COORDINATOR_URL` | `https://api.robosats.com` | Primary coordinator base URL |
+| `ROBOSATS_COORDINATORS` | — | Extra federated coordinators: `name=url,name=url` (merged into one orderbook) |
 | `ROBOSATS_SOCKS_PROXY` | — | Tor SOCKS proxy, e.g. `socks5h://127.0.0.1:9050` (remote DNS) |
 | `OZARU_ROBOSATS_ENABLED` | `true` | RoboSats read integration |
 | `OZARU_ROBOSATS_IDENTITY_KEY` | — | Encrypts the local PGP robot key at rest |

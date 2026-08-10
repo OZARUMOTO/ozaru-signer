@@ -33,10 +33,22 @@ pub use state::{EscrowState, RoboSatsTrade, TradeStore, TradeStoreError};
 
 pub type RoboSatsState = Arc<Mutex<RoboSatsRuntime>>;
 
+/// A federated coordinator peer: a display name, its base URL, and a client
+/// bound to it. The primary coordinator is kept as `client` on the runtime for
+/// mutations; extra peers are used for orderbook reads only.
+#[derive(Clone)]
+pub struct CoordinatorPeer {
+    pub name: String,
+    pub url: String,
+    pub client: RoboSatsClient,
+}
+
 pub struct RoboSatsRuntime {
     pub enabled: bool,
     pub coordinator_url: String,
     pub client: Option<RoboSatsClient>,
+    /// Additional federated coordinator peers (read-only orderbook merges).
+    pub extra_coordinators: Vec<CoordinatorPeer>,
     pub identity: Option<PgpIdentity>,
     pub trades: TradeStore,
     pub hold_engine: HoldInvoiceEngine,
@@ -80,17 +92,49 @@ impl RoboSatsRuntime {
                 (fallback, Some(error.to_string()))
             }
         };
-        let client =
-            RobotAuth::open_or_generate(&token_path, config.robosats_identity_key.as_deref())
-                .ok()
-                .and_then(|auth| {
-                    RoboSatsClient::new(
-                        &config.robosats_coordinator_url,
-                        auth,
-                        config.robosats_mutations_enabled,
-                    )
-                    .ok()
-                });
+        let auth = RobotAuth::open_or_generate(&token_path, config.robosats_identity_key.as_deref())
+            .ok();
+        let client = auth.as_ref().and_then(|auth| {
+            RoboSatsClient::new(
+                &config.robosats_coordinator_url,
+                auth.clone(),
+                config.robosats_mutations_enabled,
+            )
+            .ok()
+        });
+        // Build one read-only peer per extra coordinator. A `name=url` entry
+        // sets the display name; a bare URL derives one from the host.
+        let extra_coordinators = auth
+            .as_ref()
+            .map(|auth| {
+                config
+                    .robosats_coordinators
+                    .iter()
+                    .filter_map(|entry| {
+                        let (name, url) = match entry.split_once('=') {
+                            Some((name, url)) => (name.trim().to_string(), url.trim().to_string()),
+                            None => (String::new(), entry.trim().to_string()),
+                        };
+                        if url.is_empty() {
+                            return None;
+                        }
+                        let client = RoboSatsClient::new(&url, auth.clone(), false).ok()?;
+                        let name = if name.is_empty() {
+                            url.split("://")
+                                .nth(1)
+                                .unwrap_or(&url)
+                                .split('/')
+                                .next()
+                                .unwrap_or(&url)
+                                .to_string()
+                        } else {
+                            name
+                        };
+                        Some(CoordinatorPeer { name, url, client })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
         let startup_reason = trade_error.or_else(|| {
             if client.is_none() {
                 Some("RoboSats token authentication is unavailable".into())
@@ -103,6 +147,7 @@ impl RoboSatsRuntime {
             enabled: config.robosats_enabled,
             coordinator_url: config.robosats_coordinator_url.clone(),
             client,
+            extra_coordinators,
             identity,
             trades,
             hold_engine: HoldInvoiceEngine::disabled(),
@@ -351,6 +396,7 @@ mod tests {
             legacy_routes_enabled: false,
             robosats_enabled: true,
             robosats_coordinator_url: "https://api.robosats.com".into(),
+            robosats_coordinators: Vec::new(),
             robosats_identity_key: None,
             lightning_hold_enabled: false,
             lightning_hold_key: None,

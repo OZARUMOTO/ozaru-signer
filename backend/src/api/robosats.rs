@@ -177,21 +177,126 @@ async fn identity(State(state): State<RoboSatsState>) -> Response {
 }
 
 async fn orderbook(State(state): State<RoboSatsState>) -> Response {
-    let client = {
+    let (client, peers) = {
         let runtime = state.lock().await;
-        runtime.client.clone()
+        (
+            runtime.client.clone(),
+            runtime.extra_coordinators.clone(),
+        )
     };
     let Some(client) = client else {
         return disabled("RoboSats coordinator client is unavailable");
     };
-    match client.orderbook().await {
-        Ok(book) => (StatusCode::OK, Json(book.raw)).into_response(),
-        Err(error) => (
-            StatusCode::BAD_GATEWAY,
-            Json(serde_json::json!({ "error": error.to_string() })),
-        )
-            .into_response(),
+
+    // Normalize one coordinator's book into a Vec<Value> of order records.
+    // Clearnet coordinators return {asks,bids} objects; federated coordinators
+    // return a plain array. Tag every order with its coordinator name.
+    fn normalize_book(raw: Value, name: &str) -> Vec<Value> {
+        let orders: Vec<Value> = if let Some(orders) = raw.as_array() {
+            orders.clone()
+        } else {
+            let mut merged = Vec::new();
+            // Stamp the side so the merged re-split below survives even when
+            // side orders lack their own `type` field.
+            let mut stamp = |side: &str, list: &Vec<Value>| {
+                for order in list {
+                    let mut order = order.clone();
+                    let typ = match side {
+                        "asks" => 0,
+                        "bids" => 1,
+                        _ => 0,
+                    };
+                    if order.get("type").and_then(Value::as_u64).is_none() {
+                        order["type"] = Value::from(typ);
+                    }
+                    merged.push(order);
+                }
+            };
+            if let Some(asks) = raw.get("asks").and_then(Value::as_array) {
+                stamp("asks", asks);
+            }
+            if let Some(bids) = raw.get("bids").and_then(Value::as_array) {
+                stamp("bids", bids);
+            }
+            merged
+        };
+        orders
+            .into_iter()
+            .map(|mut order| {
+                order["_coordinator"] = Value::String(name.to_string());
+                order
+            })
+            .collect()
     }
+
+    let primary_name = "primary";
+    let primary = match client.orderbook().await {
+        Ok(book) => normalize_book(book.raw, primary_name),
+        Err(error) => {
+            return (
+                StatusCode::BAD_GATEWAY,
+                Json(serde_json::json!({
+                    "error": error.to_string(),
+                    "coordinators": [
+                        serde_json::json!({"name": primary_name, "url": client.base_url()})
+                    ]
+                })),
+            )
+                .into_response()
+        }
+    };
+
+    let mut coordinators = vec![serde_json::json!({
+        "name": primary_name,
+        "url": client.base_url()
+    })];
+    let mut all_orders = primary;
+    for peer in &peers {
+        match peer.client.orderbook().await {
+            Ok(book) => {
+                coordinators.push(serde_json::json!({
+                    "name": peer.name,
+                    "url": peer.url
+                }));
+                all_orders.extend(normalize_book(book.raw, &peer.name));
+            }
+            Err(error) => {
+                tracing::warn!(
+                    "RoboSats coordinator {} ({}) unavailable: {}",
+                    peer.name,
+                    peer.url,
+                    error
+                );
+                coordinators.push(serde_json::json!({
+                    "name": peer.name,
+                    "url": peer.url,
+                    "error": error.to_string()
+                }));
+            }
+        }
+    }
+
+    // Re-split merged orders into asks (type 0 = sell BTC) / bids (type 1 =
+    // buy BTC), preserving the legacy shape the dashboard already understands.
+    let asks: Vec<Value> = all_orders
+        .iter()
+        .filter(|order| order.get("type").and_then(Value::as_u64) == Some(0))
+        .cloned()
+        .collect();
+    let bids: Vec<Value> = all_orders
+        .iter()
+        .filter(|order| order.get("type").and_then(Value::as_u64) == Some(1))
+        .cloned()
+        .collect();
+    (
+        StatusCode::OK,
+        Json(serde_json::json!({
+            "asks": asks,
+            "bids": bids,
+            "coordinators": coordinators
+        })),
+    )
+        .into_response()
 }
 
 async fn create_trade(

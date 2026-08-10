@@ -150,6 +150,13 @@
   .book-table .prem-pos { color: var(--green); }
   .book-table .prem-neg { color: var(--red); }
   .book-empty { font-size: 12.5px; color: var(--dim); font-family: var(--mono); padding: 16px 4px; }
+  .coord-cell { color: var(--blue); font-size: 11px; }
+  .coord-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .coord-chip {
+    font-family: var(--mono); font-size: 10.5px; color: var(--muted);
+    background: var(--card-2); border: 1px solid var(--border-soft);
+    padding: 3px 9px; border-radius: 20px;
+  }
 
   /* ── Status rows (lightning, notes) ── */
   .kv { display: flex; justify-content: space-between; gap: 14px; padding: 9px 0; border-bottom: 1px solid var(--border-soft); font-size: 13px; }
@@ -247,18 +254,19 @@
   <div class="panel">
     <div class="panel-head">
       <h2><span class="ico" style="background:var(--green-soft)">📖</span> Live Orderbook</h2>
-      <span class="hint">refreshes every 30s · data via relay → Tor → coordinator</span>
+      <span class="hint">refreshes every 30s · data via relay → Tor → coordinators</span>
     </div>
     <div class="panel-body">
+      <div class="coord-chips" id="coordLegend" style="display:none"></div>
       <div class="book-cols">
         <div class="book-col">
           <h3>Seller Offers (asks) <span class="cnt" id="askCnt"></span></h3>
-          <table class="book-table"><thead><tr><th>Amount</th><th>Rate</th><th>Premium</th><th>Method</th></tr></thead><tbody id="asksBody"></tbody></table>
+          <table class="book-table"><thead><tr><th>Amount</th><th>Rate</th><th>Premium</th><th>Method</th><th>Coord</th></tr></thead><tbody id="asksBody"></tbody></table>
           <div class="book-empty" id="asksEmpty" style="display:none">no asks in the book</div>
         </div>
         <div class="book-col">
           <h3>Buyer Offers (bids) <span class="cnt" id="bidCnt"></span></h3>
-          <table class="book-table"><thead><tr><th>Amount</th><th>Rate</th><th>Premium</th><th>Method</th></tr></thead><tbody id="bidsBody"></tbody></table>
+          <table class="book-table"><thead><tr><th>Amount</th><th>Rate</th><th>Premium</th><th>Method</th><th>Coord</th></tr></thead><tbody id="bidsBody"></tbody></table>
           <div class="book-empty" id="bidsEmpty" style="display:none">no bids in the book</div>
         </div>
       </div>
@@ -396,31 +404,43 @@ async function refresh() {
     document.getElementById('coordinator').textContent = (id.body.coordinator_base_url) || 'api.robosats.com (default)';
   }
 
-  // Orderbook
-  const ob = await jget('/api/robosats/orderbook', 25000);
+  // Orderbook (merged across all configured coordinators)
+  const ob = await jget('/api/robosats/orderbook', 40000);
   const stOb = document.getElementById('statOrderbook');
   const asksBody = document.getElementById('asksBody');
   const bidsBody = document.getElementById('bidsBody');
   const asksEmpty = document.getElementById('asksEmpty');
   const bidsEmpty = document.getElementById('bidsEmpty');
   let nAsks = 0, nBids = 0;
-  const isArray = ob.ok && Array.isArray(ob.body);
-  const hasSides = ob.ok && ob.body && !Array.isArray(ob.body) && (ob.body.asks || ob.body.bids);
-  if (isArray || hasSides) {
-    // federation format: array of order records (type 0 = sell BTC / ask, 1 = buy BTC / bid)
-    const all = isArray ? ob.body : [].concat(ob.body.asks || [], ob.body.bids || []);
-    const asks = all.filter(o => isArray ? (o.type === 0) : (ob.body.asks || []).includes(o));
-    const bids = all.filter(o => isArray ? (o.type === 1) : (ob.body.bids || []).includes(o));
+  // Response is {asks:[], bids:[], coordinators:[{name,url}]}; each order is
+  // tagged with _coordinator. Legacy shapes (plain array / {asks,bids} without
+  // coordinators) are still accepted defensively.
+  const merged = ob.ok && ob.body && !Array.isArray(ob.body) && (ob.body.asks || ob.body.bids)
+    ? ob.body
+    : (ob.ok && Array.isArray(ob.body) ? { asks: ob.body.filter(o => o.type === 0), bids: ob.body.filter(o => o.type === 1) } : null);
+  if (merged) {
+    const asks = merged.asks || [];
+    const bids = merged.bids || [];
     nAsks = asks.length; nBids = bids.length;
     stOb.className = 'stat green';
     document.getElementById('obVal').textContent = (nAsks + nBids) + ' offers';
+    // Coordinator short name map for the Coord column
+    const coordMap = {};
+    (merged.coordinators || []).forEach(c => { coordMap[c.name] = c; });
+    const coordShort = n => {
+      const c = coordMap[n];
+      if (!c) return n;
+      const host = (c.url || '').replace(/^https?:\/\//, '').split('/')[0];
+      return host.length > 14 ? host.slice(0, 6) + '…' + host.slice(-6) : (host || n);
+    };
     const rowHtml = o => {
       const pm = o.payment_method || o.method || (o.payment_method_verbose && o.payment_method_verbose[0]) || '—';
       const amtSats = o.satoshis_now || o.satoshis || o.amount;
       const amt = o.has_range
         ? (Number(o.min_amount) || 0) + '–' + (Number(o.max_amount) || 0) + ' ' + curShort(o.currency)
         : fmtSats(amtSats);
-      return '<tr><td>' + esc(amt) + '</td><td>' + esc(fmtRate(o.price, o.currency)) + '</td><td>' + fmtPrem(o.premium) + '</td><td>' + esc(pm) + '</td></tr>';
+      const coord = o._coordinator ? '<td class="coord-cell">' + esc(coordShort(o._coordinator)) + '</td>' : '<td></td>';
+      return '<tr><td>' + esc(amt) + '</td><td>' + esc(fmtRate(o.price, o.currency)) + '</td><td>' + fmtPrem(o.premium) + '</td><td>' + esc(pm) + '</td>' + coord + '</tr>';
     };
     asksBody.innerHTML = asks.map(rowHtml).join('');
     bidsBody.innerHTML = bids.map(rowHtml).join('');
@@ -430,6 +450,12 @@ async function refresh() {
     bidsEmpty.textContent = 'no buyer offers in the book';
     document.getElementById('askCnt').textContent = nAsks + ' open';
     document.getElementById('bidCnt').textContent = nBids + ' open';
+    // Coordinator legend under the panel head
+    const coords = (merged.coordinators || []).map(c =>
+      '<span class="coord-chip" title="' + esc(c.url || '') + '">' + esc(c.name) + (c.error ? ' · ' + esc(c.error) : '') + '</span>'
+    ).join('');
+    const legend = document.getElementById('coordLegend');
+    if (legend) { legend.innerHTML = coords; legend.style.display = coords ? 'flex' : 'none'; }
   } else {
     stOb.className = 'stat amber';
     document.getElementById('obVal').textContent = 'UNAVAILABLE';
