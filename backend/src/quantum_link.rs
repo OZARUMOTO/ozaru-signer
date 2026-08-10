@@ -119,8 +119,13 @@ impl PassportChannelSigner {
         }
         let public_key = PublicKey::from_slice(&signing_public_key)
             .map_err(|_| QuantumLinkSignerError::InvalidResponse)?;
-        let signature = Signature::from_compact(&signature)
+        let mut signature = Signature::from_compact(&signature)
             .map_err(|_| QuantumLinkSignerError::InvalidSignature)?;
+        // Accept both high-S and low-S signatures. ECDSA (r, s) and (r, n-s)
+        // are mathematically equivalent; Passport firmware emits low-S like
+        // Bitcoin Core (BIP-146), but some signers produce high-S, which
+        // verification rejects unless normalized first.
+        signature.normalize_s();
         let message = Message::from_digest(challenge);
         Secp256k1::verification_only()
             .verify_ecdsa(&message, &signature, &public_key)
@@ -177,8 +182,11 @@ impl PassportChannelSigner {
         }
         let public_key = PublicKey::from_slice(&response.signing_public_key)
             .map_err(|_| QuantumLinkSignerError::InvalidResponse)?;
-        let signature = Signature::from_compact(&response.signature)
+        let mut signature = Signature::from_compact(&response.signature)
             .map_err(|_| QuantumLinkSignerError::InvalidSignature)?;
+        // High-S and low-S forms of the same ECDSA signature are both valid;
+        // normalize so verification accepts either encoding.
+        signature.normalize_s();
         let message = Message::from_digest(Self::request_digest(request));
         Secp256k1::verification_only()
             .verify_ecdsa(&message, &signature, &public_key)

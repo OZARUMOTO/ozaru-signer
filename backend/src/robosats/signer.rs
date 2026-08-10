@@ -92,8 +92,11 @@ impl PassportSigner {
             &hex::decode(&approval.passport_pubkey).map_err(|_| PassportSignerError::Mismatch)?,
         )
         .map_err(|_| PassportSignerError::Mismatch)?;
-        let signature = Signature::from_compact(&approval.signature)
+        let mut signature = Signature::from_compact(&approval.signature)
             .map_err(|_| PassportSignerError::Mismatch)?;
+        // High-S and low-S forms of the same ECDSA signature are both valid;
+        // normalize so verification accepts either encoding.
+        signature.normalize_s();
         let digest = Sha256::digest(request_canonical_bytes(request));
         Secp256k1::verification_only()
             .verify_ecdsa(

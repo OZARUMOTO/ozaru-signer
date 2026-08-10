@@ -658,6 +658,61 @@ mod tests {
     }
 
     #[test]
+    fn pairing_accepts_high_s_and_low_s_signatures() {
+        use ldk_node::bitcoin::secp256k1::{Message, PublicKey, SecretKey, Secp256k1};
+
+        // Both (r, s) and (r, n-s) are valid ECDSA signatures of the same
+        // message. Some signers emit high-S; verification must accept both
+        // forms, exactly like Bitcoin Core (BIP-146 standardness) accepts
+        // either encoding from the device.
+        let secp = Secp256k1::new();
+        let secret = SecretKey::from_slice(&[11u8; 32]).unwrap();
+        let public_key = PublicKey::from_secret_key(&secp, &secret)
+            .serialize()
+            .to_vec();
+        let challenge: [u8; 32] = [0x5b; 32];
+        // Curve order n = FFFF...FFEBAAEDCE6AF48A03BBFD25E8CD0364141.
+        let n_limbs: [u64; 4] = [0xbfd25e8cd0364141, 0xbaaedce6af48a03b, 0xfffffffffffffffe, 0xffffffffffffffff];
+        // Compute s' = n - s over big-endian bytes via 64-bit little-endian limbs.
+        let flip = |s_bytes: &[u8]| -> [u8; 32] {
+            // s_bytes is big-endian; convert to little-endian 64-bit limbs.
+            let chunks: Vec<&[u8]> = s_bytes.chunks(8).collect();
+            let mut limbs: [u64; 4] = [0; 4];
+            for i in 0..4 {
+                limbs[i] = u64::from_be_bytes(chunks[3 - i].try_into().unwrap());
+            }
+            let mut borrow = 0u64;
+            let mut out = [0u8; 32];
+            for i in 0..4 {
+                let (diff, b) = n_limbs[i].overflowing_sub(limbs[i].wrapping_add(borrow));
+                out[(3 - i) * 8..(4 - i) * 8].copy_from_slice(&diff.to_be_bytes());
+                borrow = b as u64;
+            }
+            out
+        };
+
+        let sig = secp.sign_ecdsa(&Message::from_digest(challenge), &secret);
+        let compact = sig.serialize_compact().to_vec();
+        let flipped = flip(&compact[32..]);
+        // Exactly one of s and n-s is high-S; both must pair successfully.
+        let mut high_s_ok = false;
+        for candidate in [compact.clone(), {
+            let mut c = compact.clone();
+            c[32..].copy_from_slice(&flipped);
+            c
+        }] {
+            let mut runtime = runtime();
+            runtime.passport_quantum_link_enabled = true;
+            runtime
+                .pair_passport(vec![1, 2, 3], public_key.clone(), challenge, candidate)
+                .unwrap();
+            assert!(runtime.channel_signer.is_connected());
+            high_s_ok = true;
+        }
+        assert!(high_s_ok, "both S encodings must pair successfully");
+    }
+
+    #[test]
     fn approval_relay_binds_request_to_signed_response() {
         use ldk_node::bitcoin::secp256k1::{Message, PublicKey, SecretKey, Secp256k1};
         use sha2::{Digest, Sha256};
