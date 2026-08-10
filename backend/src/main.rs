@@ -62,7 +62,13 @@ async fn main() {
         .expect("payment reconciler sender is initialized");
     let robosats = std::sync::Arc::new(tokio::sync::Mutex::new(robosats_runtime));
 
-    if let Some(node) = native_lightning.lock().await.event_node() {
+    // Bind the guard result first: in `if let PAT = expr`, temporaries in
+    // `expr` (here the MutexGuard) live for the whole `if let` block, so a
+    // second `.lock().await` inside the body would deadlock the non-reentrant
+    // tokio Mutex. This drove startup into a permanent futex wait after LDK
+    // came up; the API never bound.
+    let event_node = native_lightning.lock().await.event_node();
+    if let Some(node) = event_node {
         let holds = native_lightning.lock().await.live_holds();
         let robosats_for_events = robosats.clone();
         tokio::spawn(async move {
