@@ -422,6 +422,7 @@ mod tests {
             legacy_routes_enabled: false,
             robosats_enabled: true,
             robosats_coordinator_url: "https://api.robosats.com".into(),
+            robosats_coordinators: Vec::new(),
             robosats_identity_key: None,
             lightning_hold_enabled: false,
             lightning_hold_key: None,
